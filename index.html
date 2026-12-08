@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3. 여자친구 인생샷</title>
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+canvas#c{display:block;width:100vw;height:100vh;cursor:none}
+#top{top:8px;left:0;right:0;display:flex;justify-content:center;gap:16px;pointer-events:none;font-size:15px}
+#top>div{background:#000a;padding:6px 12px;border-radius:8px}
+#mission b{color:#ffd34a}
+#shutter{right:16px;bottom:16px;width:76px;height:76px;border-radius:50%;background:#fff;border:6px solid #aaa;font-size:0}
+#toast{left:50%;bottom:24px;transform:translateX(-50%);background:#000c;padding:10px 14px;border-radius:10px;display:flex;gap:12px;align-items:center;pointer-events:none;transition:opacity .3s}
+#toast canvas{width:120px;border-radius:4px}
+#gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;max-width:900px;width:100%}
+#gallery div{background:#161b36;padding:6px;border-radius:8px;font-size:13px;text-align:left}
+#gallery canvas{width:100%;border-radius:4px}
+#gallery .best{outline:3px solid #ffd34a}
+</style></head>
+<body>
+<a class="back" href="../">← 목록</a>
+<canvas id="c"></canvas>
+<div id="top" class="hud"><div id="mission"></div><div id="info"></div></div>
+<button id="shutter" class="hud">찰칵</button>
+<div id="toast" class="hud hidden"><canvas id="toastImg"></canvas><div id="toastTxt"></div></div>
+
+<div id="start" class="overlay">
+  <h1>📸 여자친구 인생샷 찍어주기</h1>
+  <p>마우스(드래그)로 프레임을 옮기고 클릭 / 스페이스 / 셔터 버튼으로 찍기<br>
+  미션 포즈 · 눈 뜬 순간 · 해돋이 포함 · <b>행인 없이!</b><br>필름 5장 · 제한시간 50초</p>
+  <button class="primary" id="startBtn">시작</button>
+</div>
+<div id="end" class="overlay hidden" style="overflow:auto;justify-content:flex-start;padding-top:50px">
+  <h1 id="endTitle"></h1>
+  <div id="gallery"></div>
+  <button class="primary" id="retry">다시</button>
+</div>
+<script src="main.js"></script>
+</body></html>
