@@ -3,7 +3,9 @@
 <title>3. 여자친구 인생샷</title>
 <link rel="stylesheet" href="../shared/base.css">
 <style>
-canvas#c{display:block;width:100vw;height:100vh;cursor:none}
+#gl{position:fixed;inset:0;display:block}
+canvas#c{position:fixed;inset:0;width:100vw;height:100vh;cursor:none;z-index:1}
+#top small{color:#aab}
 #top{top:8px;left:0;right:0;display:flex;justify-content:center;gap:16px;pointer-events:none;font-size:15px}
 #top>div{background:#000a;padding:6px 12px;border-radius:8px}
 #mission b{color:#ffd34a}
@@ -25,13 +27,16 @@ canvas#c{display:block;width:100vw;height:100vh;cursor:none}
 <div id="start" class="overlay">
   <h1>📸 여자친구 인생샷 찍어주기</h1>
   <p>마우스(드래그)로 프레임을 옮기고 클릭 / 스페이스 / 셔터 버튼으로 찍기<br>
-  미션 포즈 · 눈 뜬 순간 · 해돋이 포함 · <b>행인 없이!</b><br>필름 5장 · 제한시간 50초</p>
-  <button class="primary" id="startBtn">시작</button>
+  미션 포즈 · 눈 뜬 순간 · 해돋이 포함 · <b>행인 없이!</b><br>점프 포즈는 웅크리면(💨) 곧 뛴다 — 최고점에서 찍으면 만점<br>필름 5장 · 제한시간 50초</p>
+  <div id="loading" style="color:#aab"></div>
+  <button class="primary" id="startBtn" disabled>시작</button>
 </div>
 <div id="end" class="overlay hidden" style="overflow:auto;justify-content:flex-start;padding-top:50px">
   <h1 id="endTitle"></h1>
   <div id="gallery"></div>
   <button class="primary" id="retry">다시</button>
 </div>
-<script src="main.js"></script>
+<div style="position:fixed;right:8px;bottom:4px;font-size:10px;color:#fff8;z-index:2;pointer-events:none">Characters by Polyfork (polyfork.dev), CC BY 4.0</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module" src="main.js"></script>
 </body></html>
