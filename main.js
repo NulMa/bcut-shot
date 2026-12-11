@@ -1,15 +1,21 @@
-// 3. 여자친구 인생샷 — polyfork 캐릭터 + 뼈 포즈 + 프레임 조준 타이밍 셔터
+// 3. 여자친구 인생샷 찍어주기 — 팀원 시안 반영판 (docs/기획_p3_인생샷.md)
+// 장소 3곳 · 카메라 앵글 고정 + 셔터 타이밍 · 카메라 앱 HUD · polyfork 3D
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { POSES, CROUCH, MISSION_POOL, TIER_SCORE } from './poses.js';
+import { PLACES, buildPlace } from './stages.js';
+import { sfx } from '../shared/audio.js';
 
 const params = new URLSearchParams(location.search);
 const LAB = params.has('lab');
-const FILM = 5, TIME = 50;
+const FILM = 5, TIME = 45;
 const D2R = Math.PI / 180;
 const GF_ID = 'diner-waitress-60f6a1';
-const WALKER_IDS = ['slot-tourist-08b37d', 'skate-filmer-b9d393', 'hiker-visitor-d10aa5', 'family-road-tripper-247570'];
+const WALKER_IDS = ['slot-tourist-08b37d', 'skate-filmer-b9d393', 'hiker-visitor-d10aa5', 'family-road-tripper-247570', 'passenger-ac425a', 'salaryman-commuter-4170c1'];
+const PROP_IDS = ['village-christmas-tree-54277a', 'christmas-market-stall-e0ebe9', 'hot-cocoa-stand-884f36', 'candy-cane-arch-c17ce3', 'garland-lamp-post-af02f0',
+  'carousel-39cbc8', 'front-yard-fir-tree-0a278d', 'wrapped-present-pile-b2ddd9', 'library-book-stack-double-ce8d7f', 'alcove-bookcase-83894d', 'department-store-ffbd58'];
+const $ = id => document.getElementById(id);
 
 // ---------- 렌더러 / 씬 ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -18,118 +24,115 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.domElement.id = 'gl';
 document.body.prepend(renderer.domElement);
-const ui = document.getElementById('c');
-const ctx = ui.getContext('2d');
+const ui = $('c'), ctx = ui.getContext('2d');
 
 const scene = new THREE.Scene();
-const SKY0 = new THREE.Color(0x1b2140), SKY1 = new THREE.Color(0xf0a070);
-scene.background = SKY0.clone();
-const camera = new THREE.PerspectiveCamera(LAB ? 55 : 45, innerWidth / innerHeight, 0.1, 300);
-camera.position.set(0, 1.6, LAB ? 12 : 8.5);
-camera.lookAt(0, LAB ? 1.2 : 1.3, 0);
-
-const hemi = new THREE.HemisphereLight(0xffffff, 0x8a7a60, 1.6);
-const dir = new THREE.DirectionalLight(0xfff0dd, 2.0);
-dir.position.set(4, 8, 6); dir.castShadow = true;
-dir.shadow.mapSize.set(1024, 1024);
-Object.assign(dir.shadow.camera, { left: -12, right: 12, top: 8, bottom: -4 });
+scene.fog = new THREE.Fog(0x0d1430, 25, 70);
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 300);
+const hemi = new THREE.HemisphereLight(0x9fb4ff, 0x4a3a30, 1.4);
+const dir = new THREE.DirectionalLight(0xfff0dd, 1.6);
+dir.position.set(4, 8, 6); dir.castShadow = true; dir.shadow.mapSize.set(1024, 1024);
+Object.assign(dir.shadow.camera, { left: -10, right: 10, top: 8, bottom: -4 });
 scene.add(hemi, dir);
 
-const sand = new THREE.Mesh(new THREE.PlaneGeometry(80, 16), new THREE.MeshLambertMaterial({ color: 0xd8c49a }));
-sand.rotation.x = -Math.PI / 2; sand.position.z = 3; sand.receiveShadow = true; scene.add(sand);
-const sea = new THREE.Mesh(new THREE.PlaneGeometry(400, 120), new THREE.MeshBasicMaterial({ color: 0x24507e }));
-sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.01, -65); scene.add(sea);
-const sun = new THREE.Mesh(new THREE.SphereGeometry(5, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffd860, fog: false }));
-sun.position.set(14, -6, -120); scene.add(sun);
-const glint = new THREE.Mesh(new THREE.PlaneGeometry(6, 60), new THREE.MeshBasicMaterial({ color: 0xffd860, transparent: true, opacity: 0.25 }));
-glint.rotation.x = -Math.PI / 2; glint.position.set(9, 0.005, -60); scene.add(glint);
-
-function resize() {
+// 고정 프레임 (세로 3:4) — 화면 가운데
+const frame = { x: 0, y: 0, w: 0, h: 0 };
+let zoom = 1;
+function layout() {
   renderer.setSize(innerWidth, innerHeight);
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   ui.width = innerWidth * devicePixelRatio; ui.height = innerHeight * devicePixelRatio;
   ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-  const fw = Math.min(innerWidth * 0.42, innerHeight * 0.5 * 4 / 3);
-  frame.w = fw; frame.h = fw * 3 / 4;
+  const availH = innerHeight - 300;
+  frame.h = Math.max(200, Math.min(availH, innerWidth * 0.86 * 4 / 3));
+  frame.w = frame.h * 3 / 4;
+  frame.x = innerWidth / 2; frame.y = innerHeight / 2 + 4;
+  // 프레임 높이에 3.3 m(점프 포함 인물)가 들어오도록 카메라 거리를 잡는다. 2x 는 화각을 반으로
+  camera.aspect = innerWidth / innerHeight;
+  const worldH = 3.3 * innerHeight / frame.h;
+  const baseFov = 40;
+  const dist = worldH / 2 / Math.tan(baseFov * D2R / 2);
+  camera.fov = 2 * Math.atan(Math.tan(baseFov * D2R / 2) / zoom) / D2R;
+  camera.position.set(0, 1.55, dist);
+  camera.lookAt(0, zoom === 2 ? 1.75 : 1.45, 0);
+  camera.updateProjectionMatrix();
 }
-const frame = { x: innerWidth / 2, y: innerHeight / 2, w: 0, h: 0 };
-addEventListener('resize', resize);
-resize();
+addEventListener('resize', layout);
 
 // ---------- 로딩 ----------
 const loader = new GLTFLoader();
-const load = id => loader.loadAsync(`assets/${id}.glb`);
+const gltfs = {};
+const load = async id => (gltfs[id] ??= await loader.loadAsync(`assets/${id}.glb`));
+const put = id => { const o = gltfs[id].scene.clone(true); o.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } }); return o; };
 
-function boneMap(root) {
-  const m = {};
-  root.traverse(o => { if (o.isBone && !m[o.name]) m[o.name] = o; });
-  return m;
-}
+function boneMap(root) { const m = {}; root.traverse(o => { if (o.isBone && !m[o.name]) m[o.name] = o; }); return m; }
 
-// ---------- 여자친구 리그 ----------
+// ---------- 여자친구 ----------
 class Girl {
   constructor(gltf) {
     this.model = SkeletonUtils.clone(gltf.scene);
     this.model.traverse(o => {
       if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; }
-      if (/hat|righthand/i.test(o.name)) o.visible = false;   // 웨이트리스 모자·커피포트 숨김
+      if (/hat|righthand/i.test(o.name)) o.visible = false;
     });
     this.bones = boneMap(this.model);
     this.hipH = this.bones.Hips.position.y;
-    this.root = new THREE.Group();
-    this.pivot = new THREE.Group();
-    this.pivot.position.y = this.hipH;
-    this.model.position.y = -this.hipH;
+    this.root = new THREE.Group(); this.pivot = new THREE.Group();
+    this.pivot.position.y = this.hipH; this.model.position.y = -this.hipH;
     this.pivot.add(this.model); this.root.add(this.pivot);
-    // 발목 높이 (접지 기준)
     this.model.updateMatrixWorld(true);
     this.footY = this.bones.LeftFoot.getWorldPosition(new THREE.Vector3()).y;
-    this.targets = {};          // boneName -> Quaternion
-    this.flip = 0; this.flipT = 0;
-    this.yaw = 0; this.yawT = 0;
-    this.lift = 0;              // 점프 높이
-    this.ground = 0;            // 접지 보정
+    this.targets = {}; this.flip = 0; this.flipT = 0; this.yaw = 0; this.yawT = 0; this.lift = 0; this.ground = 0;
     this.blinkT = 2; this.eyes = true;
+    this.x = 0; this.xT = 0;
+    this.dressUp();
     this.setPose(POSES.stand.bones);
+  }
+  // 루돌프 머리띠 + 귀마개 (시안의 루돌프 컨셉)
+  dressUp() {
+    const head = this.bones.Head; if (!head) return;
+    const g = new THREE.Group();
+    const brown = new THREE.MeshLambertMaterial({ color: 0x7a4a22 }), red = new THREE.MeshLambertMaterial({ color: 0xd9304a }), white = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    for (const s of [-1, 1]) {
+      const a = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.16, 6), brown); a.position.set(s * 0.06, 0.3, 0); a.rotation.z = -s * 0.35; g.add(a);
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.08, 6), brown); b.position.set(s * 0.1, 0.34, 0); b.rotation.z = -s * 1.1; g.add(b);
+      const muff = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), white); muff.position.set(s * 0.12, 0.13, 0); muff.scale.set(0.6, 1, 1); g.add(muff);
+    }
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.01, 6, 20, Math.PI), red); band.position.set(0, 0.13, 0); g.add(band);
+    head.add(g);
   }
   setPose(bones, extra = {}) {
     this.targets = {};
-    for (const [name, [x, y, z]] of Object.entries(bones)) {
-      if (this.bones[name]) this.targets[name] = new THREE.Quaternion().setFromEuler(new THREE.Euler(x * D2R, y * D2R, z * D2R));
-    }
-    this.flipT = (extra.flip || 0) * D2R;
-    this.yawT = (extra.rootYaw || 0) * D2R;
+    for (const [name, [x, y, z]] of Object.entries(bones)) if (this.bones[name]) this.targets[name] = new THREE.Quaternion().setFromEuler(new THREE.Euler(x * D2R, y * D2R, z * D2R));
+    this.flipT = (extra.flip || 0) * D2R; this.yawT = (extra.rootYaw || 0) * D2R;
   }
   update(dt, rate = 12) {
-    const k = 1 - Math.exp(-rate * dt);
-    const I = new THREE.Quaternion();
+    const k = 1 - Math.exp(-rate * dt), I = new THREE.Quaternion();
     for (const [name, b] of Object.entries(this.bones)) {
       if (name.startsWith('Face_') || name === 'Hips' && !this.targets.Hips) { if (name === 'Hips') b.quaternion.slerp(I, k); continue; }
       b.quaternion.slerp(this.targets[name] || I, k);
     }
-    this.flip += (this.flipT - this.flip) * k;
-    this.yaw += (this.yawT - this.yaw) * k;
-    this.pivot.rotation.z = this.flip;
-    this.root.rotation.y = this.yaw;
-    // 눈 깜빡임
+    this.flip += (this.flipT - this.flip) * k; this.yaw += (this.yawT - this.yaw) * k;
+    this.x += (this.xT - this.x) * (1 - Math.exp(-2.2 * dt));
+    this.root.position.x = this.x;
+    this.pivot.rotation.z = this.flip; this.root.rotation.y = this.yaw;
     this.blinkT -= dt;
     if (this.blinkT <= 0) { this.eyes = !this.eyes; this.blinkT = this.eyes ? 1.2 + Math.random() * 2.5 : 0.2; }
     for (const n of ['Face_EyeL', 'Face_EyeR']) if (this.bones[n]) this.bones[n].scale.y = this.eyes ? 1 : 0.1;
-    // 접지: 가장 낮은 발/손이 발목 높이에 오도록
     this.pivot.position.y = this.hipH + this.ground + this.lift;
     this.root.updateMatrixWorld(true);
-    let minY = Infinity;
-    const v = new THREE.Vector3();
-    for (const n of ['LeftFoot', 'RightFoot', 'LeftHand', 'RightHand', 'Head', 'LeftLeg', 'RightLeg']) {
-      if (!this.bones[n]) continue;
-      minY = Math.min(minY, this.bones[n].getWorldPosition(v).y - this.root.position.y);
-    }
+    let minY = Infinity; const v = new THREE.Vector3();
+    for (const n of ['LeftFoot', 'RightFoot', 'LeftHand', 'RightHand', 'Head', 'LeftLeg', 'RightLeg']) if (this.bones[n]) minY = Math.min(minY, this.bones[n].getWorldPosition(v).y - this.root.position.y);
     const want = this.ground + (this.footY - (minY - this.lift));
     this.ground += (want - this.ground) * (1 - Math.exp(-20 * dt));
     this.pivot.position.y = this.hipH + this.ground + this.lift;
   }
-  // 화면상 박스 (뼈 위치 기반 + 여유)
-  screenRect() { return rectOf(this.root, this.bones, 0.18); }
+  // 2x(클로즈업)에서는 상반신만으로 구도를 본다
+  screenRect() {
+    if (zoom === 1) return rectOf(this.root, this.bones, 0.18);
+    const up = Object.fromEntries(Object.entries(this.bones).filter(([n]) => /Head|Neck|Spine|Shoulder|Arm|Hand|Hips/.test(n) && !/Thumb|Index|Middle|Ring|Pinky/.test(n)));
+    return rectOf(this.root, up, 0.14);
+  }
+  headPoint() { const v = this.bones.Head.getWorldPosition(new THREE.Vector3()); v.y += 0.1; v.project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }
 }
 
 function rectOf(root, bones, padM) {
@@ -138,8 +141,7 @@ function rectOf(root, bones, padM) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, z = 0, n = 0;
   for (const b of Object.values(bones)) {
     if (b.name.startsWith('Face_')) continue;
-    b.getWorldPosition(v);
-    z += v.distanceTo(camera.position); n++;
+    b.getWorldPosition(v); z += v.distanceTo(camera.position); n++;
     v.project(camera);
     const sx = (v.x + 1) / 2 * innerWidth, sy = (1 - v.y) / 2 * innerHeight;
     x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
@@ -148,71 +150,58 @@ function rectOf(root, bones, padM) {
   return { x: x0 - pad, y: y0 - pad * 1.6, w: x1 - x0 + pad * 2, h: y1 - y0 + pad * 2.2 };
 }
 
-// ---------- 포즈 시퀀서 ----------
+// ---------- 포즈 시퀀서 (가끔 옆으로 자리를 옮겨 구도가 바뀐다) ----------
 class Director {
   constructor(girl) { this.g = girl; this.queue = []; this.pose = 'stand'; this.t = 0; }
-  get airborne() { return this.g.lift > 0.05; }
   next(missionId) {
     const all = Object.keys(POSES).filter(k => k !== this.pose);
     const id = missionId && missionId !== this.pose && Math.random() < 0.35 ? missionId : all[Math.floor(Math.random() * all.length)];
-    const P = POSES[id];
-    const steps = [];
-    if (P.air) {
-      steps.push({ pose: 'crouch', dur: 0.4 });
-      steps.push({ pose: id, dur: 0.85, jump: 0.9 });
-      steps.push({ pose: 'crouch', dur: 0.22 });
-      steps.push({ pose: 'stand', dur: 0.5 });
-    } else if (P.flip) {
-      steps.push({ pose: id, dur: 1.4 + Math.random() * 0.6 });
-      steps.push({ pose: 'stand', dur: 0.6 });
-    } else {
-      steps.push({ pose: id, dur: 1.3 + Math.random() * 1.2 });
-    }
+    const P = POSES[id], steps = [];
+    if (Math.random() < 0.3) steps.push({ pose: 'stand', dur: 0.9, moveTo: [-0.42, -0.2, 0, 0.2, 0.42][Math.floor(Math.random() * 5)] });
+    if (P.air) steps.push({ pose: 'crouch', dur: 0.4 }, { pose: id, dur: 0.85, jump: 0.9 }, { pose: 'crouch', dur: 0.22 }, { pose: 'stand', dur: 0.5 });
+    else if (P.flip) steps.push({ pose: id, dur: 1.4 + Math.random() * 0.6 }, { pose: 'stand', dur: 0.6 });
+    else steps.push({ pose: id, dur: 1.3 + Math.random() * 1.2 });
     this.queue = steps;
   }
   update(dt, missionId) {
     if (!this.cur || this.t >= this.cur.dur) {
       if (!this.queue.length) this.next(missionId);
       this.cur = this.queue.shift(); this.t = 0;
-      if (this.cur.pose === 'crouch') this.g.setPose(CROUCH.bones);
-      else { this.g.setPose(POSES[this.cur.pose].bones, POSES[this.cur.pose]); }
+      if (this.cur.pose === 'crouch') this.g.setPose(CROUCH.bones); else this.g.setPose(POSES[this.cur.pose].bones, POSES[this.cur.pose]);
+      if (this.cur.moveTo !== undefined) this.g.xT = this.cur.moveTo;
       this.pose = this.cur.pose;
     }
     this.t += dt;
-    if (this.cur.jump) { const u = this.t / this.cur.dur; this.g.lift = Math.max(0, 4 * this.cur.jump * u * (1 - u)); }
-    else this.g.lift = 0;
+    if (this.cur.jump) { const u = this.t / this.cur.dur; this.g.lift = Math.max(0, 4 * this.cur.jump * u * (1 - u)); } else this.g.lift = 0;
     this.g.update(dt, this.cur.jump ? 22 : 12);
   }
 }
 
-// ---------- 행인 ----------
-let walkerTemplates = [];
-let walkers = [];
+// ---------- 행인 (얼굴 없어도 됨 — 시안) ----------
+let walkerTemplates = [], walkers = [];
 function halfWidthAt(z) { return Math.tan(camera.fov * D2R / 2) * (camera.position.z - z) * camera.aspect; }
 function spawnWalker() {
   const t = walkerTemplates[Math.floor(Math.random() * walkerTemplates.length)];
   const model = SkeletonUtils.clone(t.scene);
   model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-  const near = Math.random() < 0.35;
-  const z = near ? 3.0 + Math.random() * 0.8 : -2.5 - Math.random() * 1.5;
+  const near = Math.random() < 0.38;
+  const z = near ? 2.4 + Math.random() * 0.8 : -1.6 - Math.random() * 1.6;
   const dirX = Math.random() < 0.5 ? 1 : -1;
-  const hw = halfWidthAt(z) + 1.2;
-  model.position.set(-dirX * hw, 0, z);
-  model.rotation.y = dirX * Math.PI / 2;
+  const hw = halfWidthAt(z) / zoom + 1.2;
+  model.position.set(-dirX * hw, 0, z); model.rotation.y = dirX * Math.PI / 2;
   const mixer = new THREE.AnimationMixer(model);
   const walk = mixer.clipAction(t.animations.find(a => a.name === 'Walk'));
   const idle = mixer.clipAction(t.animations.find(a => a.name === 'Idle'));
-  const speed = 1.0 + Math.random() * 0.6;
+  const speed = (1.0 + Math.random() * 0.6) * place.speed;
   walk.timeScale = speed / 1.01; walk.play();
   scene.add(model);
-  walkers.push({ model, mixer, walk, idle, dirX, speed, hw, bones: boneMap(model),
+  walkers.push({ model, mixer, walk, idle, dirX, speed, hw, near, bones: boneMap(model),
     stopAt: Math.random() < 0.25 ? (Math.random() - 0.5) * hw : null, stopT: 1.5 + Math.random() * 2, stopped: false });
 }
 function updateWalkers(dt) {
   for (const w of walkers) {
     if (w.stopAt !== null && !w.stopped && Math.abs(w.model.position.x - w.stopAt) < 0.1) {
-      w.stopped = true; w.walk.fadeOut(0.25); w.idle.reset().fadeIn(0.25).play();
-      w.model.rotation.y = 0;                       // 바다 보며 셀카
+      w.stopped = true; w.walk.fadeOut(0.25); w.idle.reset().fadeIn(0.25).play(); w.model.rotation.y = Math.PI;   // 멈춰서 구경
     }
     if (w.stopped && w.stopT > 0) {
       w.stopT -= dt;
@@ -220,62 +209,62 @@ function updateWalkers(dt) {
     } else w.model.position.x += w.dirX * w.speed * dt;
     w.mixer.update(dt);
   }
-  walkers = walkers.filter(w => {
-    if (Math.abs(w.model.position.x) > w.hw + 0.5) { scene.remove(w.model); return false; }
-    return true;
-  });
+  walkers = walkers.filter(w => { if (Math.abs(w.model.position.x) > w.hw + 0.5) { scene.remove(w.model); return false; } return true; });
 }
 
 // ---------- 게임 상태 ----------
-let girl, director, mission, t = 0, film = FILM, shots = [], state = 'loading', spawnT = 1, pendingShot = false, react = '', reactT = 0, flash = 0, toastT;
-const aim = { x: innerWidth / 2, y: innerHeight / 2 };
+let girl, director, mission, t = 0, film = FILM, shots = [], state = 'loading', spawnT = 1, pendingShot = false, react = '', reactT = 0, flash = 0;
+let place = PLACES[0], placeIdx = 0, stage = null;
+const built = {};
+let live = { comp: '-', crowd: '-', block: false, bombs: 0 };
+
+const F = () => ({ x: frame.x - frame.w / 2, y: frame.y - frame.h / 2, w: frame.w, h: frame.h });
+const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
 
 function newMission() {
   mission = MISSION_POOL[Math.floor(Math.random() * MISSION_POOL.length)];
   const p = POSES[mission];
-  document.getElementById('mission').innerHTML = `미션: <b>${p.icon} ${p.name}</b> <small>(${['', '기본', '점프', '아크로'][p.tier]} +${TIER_SCORE[p.tier]})</small> + 🌅 해 + 행인 ✕`;
+  $('mIcon').textContent = p.icon;
+  $('mName').textContent = `${p.name} (+${TIER_SCORE[p.tier]})`;
 }
 
-addEventListener('pointermove', e => { aim.x = e.clientX; aim.y = e.clientY; });
-renderer.domElement.addEventListener('pointerdown', e => { aim.x = e.clientX; aim.y = e.clientY; if (e.pointerType === 'mouse') shoot(); });
-ui.addEventListener('pointerdown', e => { aim.x = e.clientX; aim.y = e.clientY; if (e.pointerType === 'mouse') shoot(); });
-document.getElementById('shutter').addEventListener('pointerdown', e => { e.preventDefault(); shoot(); });
-addEventListener('keydown', e => { if (e.key === ' ') { e.preventDefault(); shoot(); } });
-function shoot() { if (state === 'play' && film > 0 && !pendingShot) pendingShot = true; }
-
-const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+function composition() {
+  const Fr = F(), G = girl.screenRect();
+  if (!overlap(Fr, G)) return { grade: 'MISS', cls: 'bad', s: 0 };
+  if (!inside(G, Fr)) return { grade: 'CUT', cls: 'bad', s: 5 };
+  const cx = G.x + G.w / 2;
+  const third = Math.abs(cx - (Fr.x + Fr.w / 3)) < Fr.w * 0.06 || Math.abs(cx - (Fr.x + Fr.w * 2 / 3)) < Fr.w * 0.06;
+  const center = Math.abs(cx - (Fr.x + Fr.w / 2)) < Fr.w * 0.08;
+  return third ? { grade: 'PERFECT ✨', cls: 'good', s: 35, third: true } : center ? { grade: 'GOOD', cls: 'mid', s: 28 } : { grade: 'OK', cls: 'mid', s: 25 };
+}
+function crowd() {
+  const Fr = F(), G = girl.screenRect();
+  let bombs = 0, block = false;
+  for (const w of walkers) {
+    const R = rectOf(w.model, w.bones, 0.15);
+    if (overlap(R, Fr)) bombs++;
+    if (w.near && overlap(R, G)) block = true;
+  }
+  return { bombs, block };
+}
 
 function judge() {
-  const F = { x: frame.x - frame.w / 2, y: frame.y - frame.h / 2, w: frame.w, h: frame.h };
-  const G = girl.screenRect();
-  const notes = []; let s = 0;
-  if (!overlap(F, G)) return { score: 0, notes: ['여친이 없어요…'], react: '어디 찍어?' };
-  if (inside(G, F)) {
-    s += 25;
-    const cx = G.x + G.w / 2;
-    if (Math.abs(cx - (F.x + F.w / 3)) < F.w * 0.12 || Math.abs(cx - (F.x + F.w * 2 / 3)) < F.w * 0.12) { s += 10; notes.push('삼분할 +10'); }
-  } else { s += 5; notes.push('잘림'); }
-  if (!girl.eyes) { s -= 25; notes.push('눈 감음!'); }
+  const c = composition(), notes = []; let s = c.s;
+  if (c.grade === 'MISS') return { score: 0, notes: ['여친이 없어요…'], react: '어디 찍어?' };
+  notes.push(c.third ? '삼분할 +10' : c.grade === 'CUT' ? '잘림' : '구도 OK');
+  if (zoom === 2) notes.push('클로즈업');
+  if (!girl.eyes) { s -= 25; notes.push('눈 감음! -25'); }
   const P = POSES[director.pose] || {};
   if (director.pose === mission) {
     const bonus = TIER_SCORE[P.tier];
     if (P.air) {
-      // 점프는 최고점 근처일수록 만점
       const peak = 1 - Math.min(1, Math.abs(director.t / director.cur.dur - 0.5) * 2.5);
-      const b = Math.round(bonus * (0.5 + 0.5 * peak));
-      s += b; notes.push(`${P.name} +${b}${peak > 0.8 ? ' (최고점!)' : ''}`);
+      const b = Math.round(bonus * (0.5 + 0.5 * peak)); s += b; notes.push(`${P.name} +${b}${peak > 0.8 ? ' (최고점!)' : ''}`);
     } else { s += bonus; notes.push(`${P.name} +${bonus}`); }
-  } else notes.push(`미션 포즈 아님 (${P.name || '준비 중'})`);
-  const sp = sun.position.clone().project(camera);
-  const sx = (sp.x + 1) / 2 * innerWidth, sy = (1 - sp.y) / 2 * innerHeight;
-  if (sun.position.y > -2.5 && sx > F.x && sx < F.x + F.w && sy > F.y && sy < F.y + F.h) { s += 20; notes.push('해 +20'); } else notes.push('해 없음');
-  let bombs = 0, block = false;
-  for (const w of walkers) {
-    const R = rectOf(w.model, w.bones, 0.15);
-    if (overlap(R, F)) bombs++;
-    if (w.model.position.z > 0 && overlap(R, G)) block = true;
-  }
+  } else notes.push(`미션 아님 (${P.name || '준비 중'})`);
+  if (stage.active) { s += 20; notes.push(`${place.hlName} +20`); } else notes.push('배경 평범');
+  const { bombs, block } = crowd();
   if (block) { s -= 40; notes.push('행인이 가림!! -40'); }
   else if (bombs) { s -= 15 * bombs; notes.push(`행인 ${bombs}명 -${15 * bombs}`); }
   else { s += 10; notes.push('깨끗 +10'); }
@@ -285,153 +274,180 @@ function judge() {
 }
 
 function capture() {
-  const pr = renderer.getPixelRatio();
-  const c = document.createElement('canvas');
+  const pr = renderer.getPixelRatio(), c = document.createElement('canvas');
   c.width = Math.round(frame.w * pr); c.height = Math.round(frame.h * pr);
   c.getContext('2d').drawImage(renderer.domElement, (frame.x - frame.w / 2) * pr, (frame.y - frame.h / 2) * pr, c.width, c.height, 0, 0, c.width, c.height);
-  return c;
+  return c.toDataURL('image/jpeg', 0.85);
 }
 
+// ---------- 카메라 앱 오버레이 (캔버스) ----------
+function corner(x, y, sx, sy, L) { ctx.beginPath(); ctx.moveTo(x, y + sy * L); ctx.lineTo(x, y); ctx.lineTo(x + sx * L, y); ctx.stroke(); }
 function drawUi() {
   ctx.clearRect(0, 0, innerWidth, innerHeight);
-  if (state === 'play') {
-    const { x, y, w, h } = frame;
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.fillRect(0, 0, innerWidth, y - h / 2); ctx.fillRect(0, y + h / 2, innerWidth, innerHeight);
-    ctx.fillRect(0, y - h / 2, x - w / 2, h); ctx.fillRect(x + w / 2, y - h / 2, innerWidth, h);
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(x - w / 2, y - h / 2, w, h);
-    ctx.strokeStyle = '#ffffff44'; ctx.lineWidth = 1;
-    for (let i = 1; i < 3; i++) {
-      ctx.beginPath(); ctx.moveTo(x - w / 2 + w * i / 3, y - h / 2); ctx.lineTo(x - w / 2 + w * i / 3, y + h / 2); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x - w / 2, y - h / 2 + h * i / 3); ctx.lineTo(x + w / 2, y - h / 2 + h * i / 3); ctx.stroke();
-    }
+  if (state !== 'play') return;
+  const { x, y, w, h } = F();
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillRect(0, 0, innerWidth, y); ctx.fillRect(0, y + h, innerWidth, innerHeight);
+  ctx.fillRect(0, y, x, h); ctx.fillRect(x + w, y, innerWidth, h);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h);
+  ctx.strokeStyle = '#ffffff40'; ctx.lineWidth = 1;
+  for (let i = 1; i < 3; i++) {
+    ctx.beginPath(); ctx.moveTo(x + w * i / 3, y); ctx.lineTo(x + w * i / 3, y + h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, y + h * i / 3); ctx.lineTo(x + w, y + h * i / 3); ctx.stroke();
   }
-  if (girl && state !== 'loading') {
-    // 머리 위 포즈 아이콘 + 반응
-    const G = girl.screenRect();
-    const P = POSES[director.pose];
-    ctx.textAlign = 'center';
-    ctx.font = '26px sans-serif';
-    ctx.fillText(director.pose === 'crouch' ? '💨' : P.icon, G.x + G.w + 18, G.y + 20);
-    if (reactT > 0) { ctx.font = 'bold 18px sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(react, G.x + G.w / 2, G.y - 10); }
+  // 화면 모서리 카메라 앵글 + REC + 배터리 + FOCAL
+  const m = 10, L = 26, top = 140, bot = innerHeight - 128;
+  ctx.strokeStyle = '#ffffffcc'; ctx.lineWidth = 3;
+  corner(m, top, 1, 1, L); corner(innerWidth - m, top, -1, 1, L); corner(m, bot, 1, -1, L); corner(innerWidth - m, bot, -1, -1, L);
+  ctx.font = '12px Galmuri11, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
+  if (Math.floor(performance.now() / 600) % 2) { ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(m + 12, top + 40, 5, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#fff'; ctx.fillText('REC', m + 22, top + 44);
+  ctx.fillText(`FOCAL ${zoom === 2 ? '70' : '35'}mm`, m + 8, bot - 10);
+  ctx.textAlign = 'right'; ctx.fillText(place.name, innerWidth - m - 8, bot - 10);
+  ctx.strokeRect(innerWidth - m - 40, top + 34, 26, 12); ctx.fillRect(innerWidth - m - 14, top + 37, 3, 6);
+  ctx.fillRect(innerWidth - m - 38, top + 36, 22 * (1 - t / TIME), 8);
+  // 여친 얼굴 초점 브래킷: 지금 찍으면 좋으면 초록
+  if (girl) {
+    const hp = girl.headPoint(), s = 26 * zoom * (frame.h / 600);
+    const good = director.pose === mission && girl.eyes && !live.block;
+    ctx.strokeStyle = good ? '#5dff6a' : '#ffffffaa'; ctx.lineWidth = 2;
+    corner(hp.x - s, hp.y - s, 1, 1, 9); corner(hp.x + s, hp.y - s, -1, 1, 9); corner(hp.x - s, hp.y + s, 1, -1, 9); corner(hp.x + s, hp.y + s, -1, -1, 9);
+    // 포즈 아이콘 + 반응
+    const G = girl.screenRect(), P = POSES[director.pose];
+    ctx.textAlign = 'center'; ctx.font = '24px sans-serif';
+    ctx.fillText(director.pose === 'crouch' ? '💨' : P.icon, G.x + G.w + 16, G.y + 20);
+    if (reactT > 0) { ctx.font = '16px Galmuri11, sans-serif'; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText(react, G.x + G.w / 2, G.y - 8); ctx.fillText(react, G.x + G.w / 2, G.y - 8); }
   }
+  if (stage.active) { ctx.textAlign = 'center'; ctx.font = '14px Galmuri11'; ctx.fillStyle = '#ffe07a'; ctx.fillText(`✨ ${place.hlName}! 지금!`, frame.x, y - 8); }
   if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash})`; ctx.fillRect(0, 0, innerWidth, innerHeight); }
 }
 
-function showToast(img, r) {
-  const tc = document.getElementById('toastImg');
-  tc.width = img.width; tc.height = img.height; tc.getContext('2d').drawImage(img, 0, 0);
-  document.getElementById('toastTxt').innerHTML = `<b style="font-size:20px">${r.score}점</b><br>${r.notes.join(' · ')}`;
-  const el = document.getElementById('toast'); el.classList.remove('hidden');
-  clearTimeout(toastT); toastT = setTimeout(() => el.classList.add('hidden'), 2400);
+function hud() {
+  $('timer').textContent = `⏳ ${Math.max(0, Math.ceil(TIME - t))}초`;
+  $('shotN').textContent = `${FILM - film}/${FILM}`;
+  $('film').innerHTML = Array.from({ length: FILM }, (_, i) => `<span class="${i < FILM - film ? 'used' : ''}"></span>`).join('');
+  const c = composition();
+  $('comp').textContent = c.grade; $('comp').className = c.cls;
+  const cr = crowd(); live = { ...live, ...cr };
+  const lv = cr.block ? ['HIGH ●', 'bad'] : cr.bombs >= 2 ? ['HIGH ●', 'bad'] : cr.bombs === 1 ? ['MID ●', 'mid'] : ['LOW ●', 'good'];
+  $('crowd').textContent = lv[0]; $('crowd').className = lv[1];
 }
 
-function end() {
-  state = 'end';
-  const best = shots.reduce((b, s, i) => (s.score > (shots[b]?.score ?? -1) ? i : b), -1);
-  document.getElementById('endTitle').textContent = best >= 0 ? `베스트 컷: ${shots[best].score}점 — ${shots[best].react}` : '한 장도 안 찍었다…';
-  const gal = document.getElementById('gallery'); gal.innerHTML = '';
-  shots.forEach((s, i) => {
-    const d = document.createElement('div'); if (i === best) d.className = 'best';
-    d.appendChild(s.img); d.insertAdjacentHTML('beforeend', `<b>${s.score}점</b><br>${s.notes.join(' · ')}`);
-    gal.appendChild(d);
-  });
-  document.getElementById('end').classList.remove('hidden');
+// ---------- 흐름 ----------
+function shoot() { if (state === 'play' && film > 0 && !pendingShot) pendingShot = true; }
+function setPlace(i) {
+  placeIdx = i; place = PLACES[i];
+  for (const [id, b] of Object.entries(built)) b.group.visible = id === place.id;
+  stage = built[place.id];
+  scene.background = new THREE.Color(place.bg); scene.fog.color.set(place.bg);
+  hemi.intensity = place.id === 'library' ? 1.6 : 1.2;
 }
-
 function begin() {
   for (const w of walkers) scene.remove(w.model);
-  walkers = []; t = 0; film = FILM; shots = []; spawnT = 1;
+  walkers = []; t = 0; film = FILM; shots = []; spawnT = 1; stage.reset();
+  $('strip').innerHTML = '';
   newMission(); state = 'play';
-  document.getElementById('start').classList.add('hidden');
-  document.getElementById('end').classList.add('hidden');
+  for (const id of ['title', 'pick', 'end']) $(id).classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  sfx.bgm('bgm_xmas');
 }
+function end() {
+  state = 'end';
+  $('hud').classList.add('hidden');
+  const best = shots.reduce((b, s, i) => (s.score > (shots[b]?.score ?? -1) ? i : b), -1);
+  const total = shots.reduce((a, s) => a + s.score, 0);
+  $('endTitle').textContent = best >= 0 ? `베스트 컷 ${shots[best].score}점 · ${shots[best].react}` : '한 장도 안 찍었다…';
+  $('endSub').textContent = `${place.name} · 합계 ${total}점 · 최고 기록 ${saveBest(shots[best]?.score ?? 0)}점`;
+  const gal = $('gallery'); gal.innerHTML = '';
+  shots.forEach((s, i) => {
+    const d = document.createElement('div'); if (i === best) d.className = 'best';
+    d.innerHTML = `<img src="${s.img}"><b>${s.score}점</b><br>${s.notes.join(' · ')}`;
+    gal.appendChild(d);
+  });
+  $('end').classList.remove('hidden');
+  sfx.play('clear');
+}
+function saveBest(v) { const k = `p3-best-${place.id}`, b = Math.max(v, +(localStorage.getItem(k) || 0)); localStorage.setItem(k, b); return b; }
+
+function showPick() {
+  $('places').innerHTML = '';
+  PLACES.forEach((p, i) => {
+    const b = document.createElement('button'); b.className = 'place' + (i === placeIdx ? ' sel' : '');
+    b.innerHTML = `<img src="${built[p.id].thumb}"><span class="nm">${p.name}</span><span class="lv">${p.lv}</span><span style="font-size:10px;opacity:.7">${p.ref}</span>`;
+    b.onclick = () => { sfx.play('select'); placeIdx = i; [...$('places').children].forEach((c, j) => c.classList.toggle('sel', j === i)); };
+    $('places').appendChild(b);
+  });
+  for (const id of ['title', 'end']) $(id).classList.add('hidden');
+  $('pick').classList.remove('hidden');
+}
+
+// ---------- 입력 ----------
+$('shutter').addEventListener('pointerdown', e => { e.preventDefault(); shoot(); });
+addEventListener('keydown', e => { if (e.key === ' ') { e.preventDefault(); shoot(); } if (e.key === 'z') setZoom(zoom === 1 ? 2 : 1); });
+function setZoom(z) { zoom = z; layout(); [...$('zoom').children].forEach(b => b.classList.toggle('on', +b.dataset.z === z)); sfx.play('click'); }
+$('zoom').addEventListener('click', e => { const z = +e.target.dataset?.z; if (z) setZoom(z); });
+$('startBtn').onclick = () => { sfx.unlock(); sfx.play('click'); showPick(); };
+$('goBtn').onclick = () => { sfx.play('click'); setPlace(placeIdx); begin(); };
+$('retry').onclick = () => begin();
+$('change').onclick = () => showPick();
+$('mute').textContent = sfx.muted ? '🔇' : '🔊';
+$('mute').onclick = () => { $('mute').textContent = sfx.toggleMute() ? '🔇' : '🔊'; };
 
 // ---------- 루프 ----------
 const clock = new THREE.Clock();
-let labGirls = [];
 function loop() {
-  const dt = Math.min(0.05, clock.getDelta());
-  if (LAB) {
-    for (const g of labGirls) g.update(dt);
-  } else if (girl) {
-    if (state === 'play') {
-      t += dt;
-      if (t >= TIME || film <= 0) end();
-      spawnT -= dt;
-      if (spawnT <= 0) { spawnWalker(); spawnT = 1.0 + Math.random() * 2.2; }
-      frame.x += (aim.x - frame.x) * Math.min(1, dt * 9) + Math.sin(performance.now() / 170) * 0.4;
-      frame.y += (aim.y - frame.y) * Math.min(1, dt * 9) + Math.cos(performance.now() / 210) * 0.4;
-      document.getElementById('info').textContent = `🎞 ${film}  ⏱ ${Math.ceil(TIME - t)}`;
-    }
-    director.update(dt, state === 'play' ? mission : null);
-    updateWalkers(dt);
-    const k = Math.min(1, t / TIME);
-    sun.position.y = -6 + k * 30;
-    scene.background.copy(SKY0).lerp(SKY1, Math.min(1, k * 1.3));
-    reactT -= dt;
+  const dt = Math.min(0.05, clock.getDelta()), now = clock.elapsedTime;
+  if (state === 'play') {
+    t += dt;
+    if (t >= TIME || (film <= 0 && !pendingShot)) end();
+    spawnT -= dt;
+    if (spawnT <= 0) { spawnWalker(); spawnT = place.spawn[0] + Math.random() * (place.spawn[1] - place.spawn[0]); }
+    hud();
   }
+  if (director) director.update(dt, state === 'play' ? mission : null);
+  updateWalkers(dt);
+  if (stage && stage.update(now, dt) && state === 'play') sfx.play('select', { vol: 0.5, rate: 1.4 });
+  reactT -= dt;
   renderer.render(scene, camera);
   if (pendingShot) {
     pendingShot = false; film--;
     const img = capture(), r = judge();
     shots.push({ img, ...r });
     react = r.react; reactT = 1.4; flash = 1;
-    showToast(img, r);
+    sfx.play('shutter');
+    $('strip').insertAdjacentHTML('afterbegin', `<img src="${img}" title="${r.score}점">`);
+    while ($('strip').children.length > 3) $('strip').lastChild.remove();
+    $('hint').textContent = `${r.score}점 · ${r.notes.join(' · ')}`;
     if (r.score >= 60) newMission();
   }
   flash = Math.max(0, flash - dt * 4);
-  if (LAB) drawLab(); else drawUi();
+  drawUi();
   requestAnimationFrame(loop);
-}
-
-function drawLab() {
-  ctx.clearRect(0, 0, innerWidth, innerHeight);
-  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '13px sans-serif';
-  for (const g of labGirls) {
-    const v = g.root.position.clone(); v.y -= 0.25; v.project(camera);
-    ctx.fillText(g.label, (v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight);
-  }
 }
 
 // ---------- 시작 ----------
 (async () => {
-  document.getElementById('loading').textContent = '캐릭터 불러오는 중…';
-  const gfGltf = await load(GF_ID);
-  if (LAB) {
-    // 포즈 점검용: 모든 포즈를 한 줄로
-    document.getElementById('start').classList.add('hidden');
-    document.getElementById('top').classList.add('hidden');
-    document.getElementById('shutter').classList.add('hidden');
-    const ids = [...Object.keys(POSES), 'crouch'];
-    const cols = 6;
-    ids.forEach((id, i) => {
-      const g = new Girl(gfGltf);
-      const row = Math.floor(i / cols), col = i % cols;
-      g.root.position.set((col - (cols - 1) / 2) * 2.1, 2.6 - row * 2.7, 0);
-      if (id === 'crouch') g.setPose(CROUCH.bones); else g.setPose(POSES[id].bones, POSES[id]);
-      if (POSES[id]?.air) g.lift = 0.5;
-      if (params.get('lab') === 'side') g.yawT += Math.PI / 2;
-      g.label = id === 'crouch' ? 'crouch' : POSES[id].name;
-      g.blinkT = 999;
-      scene.add(g.root); labGirls.push(g);
-    });
-    camera.position.set(0, 0.9, 10.5); camera.lookAt(0, 0.9, 0); sand.visible = sea.visible = glint.visible = false;
-    sun.position.y = 10;
-    window.__lab = labGirls; window.__cam = camera;
-    loop();
-    return;
-  }
-  girl = new Girl(gfGltf);
-  girl.root.position.set(-0.6, 0, 0);
-  scene.add(girl.root);
+  layout();
+  $('loading').textContent = '데이트 장소 준비 중…';
+  const gfG = await load(GF_ID);
+  await Promise.all(PROP_IDS.map(load));
+  // 장소 3곳을 만들고 각각 썸네일을 찍어 둔다
+  for (const p of PLACES) { const b = buildPlace(p.id, put); scene.add(b.group); built[p.id] = b; }
+  girl = new Girl(gfG); scene.add(girl.root);
   director = new Director(girl);
+  for (let i = 0; i < PLACES.length; i++) {
+    setPlace(i); built[PLACES[i].id].update(0, 0.016);
+    girl.setPose(POSES.v.bones, POSES.v); for (let k = 0; k < 40; k++) girl.update(0.05);
+    renderer.render(scene, camera);
+    const c = document.createElement('canvas'), pr = renderer.getPixelRatio(); c.width = 180; c.height = 240;
+    c.getContext('2d').drawImage(renderer.domElement, (frame.x - frame.w / 2) * pr, (frame.y - frame.h / 2) * pr, frame.w * pr, frame.h * pr, 0, 0, 180, 240);
+    built[PLACES[i].id].thumb = c.toDataURL('image/jpeg', 0.8);
+  }
+  setPlace(0);
+  if (params.has("debug")) window.__dbg = { scene, camera, built, THREE };
   walkerTemplates = await Promise.all(WALKER_IDS.map(load));
-  document.getElementById('loading').textContent = '';
-  document.getElementById('startBtn').disabled = false;
+  sfx.preload(['shutter', 'click', 'select', 'clear']);
+  $('loading').textContent = ''; $('startBtn').disabled = false;
   state = 'ready';
   loop();
 })();
-
-document.getElementById('startBtn').onclick = begin;
-document.getElementById('retry').onclick = begin;
