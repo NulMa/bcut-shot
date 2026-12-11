@@ -35,28 +35,40 @@ dir.position.set(4, 8, 6); dir.castShadow = true; dir.shadow.mapSize.set(1024, 1
 Object.assign(dir.shadow.camera, { left: -10, right: 10, top: 8, bottom: -4 });
 scene.add(hemi, dir);
 
-// 고정 프레임 (세로 3:4) — 화면 가운데
+// 고정 프레임 (세로 3:4) — HUD 가 실제로 차지한 영역을 재서, 남는 공간에 가장 크게 맞춘다
 const frame = { x: 0, y: 0, w: 0, h: 0 };
+const region = { x: 0, y: 0, w: 0, h: 0 };   // 프레임이 놓일 수 있는 빈 영역 (모서리 장식 기준)
 let zoom = 1;
+function freeRegion(W, H) {
+  const top = $('topbar').getBoundingClientRect(), bot = $('bottom').getBoundingClientRect();
+  if (!top.height) return { x: 8, y: 150, w: W - 16, h: H - 300 };     // HUD 숨김(로딩·썸네일) 시 기본값
+  if (W > H && bot.left > W / 2) return { x: top.right + 8, y: 8, w: bot.left - top.right - 16, h: H - 16 };   // 가로: 좌·우 기둥 사이
+  return { x: 6, y: top.bottom + 6, w: W - 12, h: bot.top - top.bottom - 10 };
+}
 function layout() {
-  renderer.setSize(innerWidth, innerHeight);
-  ui.width = innerWidth * devicePixelRatio; ui.height = innerHeight * devicePixelRatio;
+  const W = innerWidth, H = innerHeight;
+  renderer.setSize(W, H);
+  ui.width = W * devicePixelRatio; ui.height = H * devicePixelRatio;
+  ui.style.width = W + 'px'; ui.style.height = H + 'px';
   ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-  const availH = innerHeight - 300;
-  frame.h = Math.max(200, Math.min(availH, innerWidth * 0.86 * 4 / 3));
+  Object.assign(region, freeRegion(W, H));
+  frame.h = Math.max(160, Math.min(region.h, region.w * 4 / 3));
   frame.w = frame.h * 3 / 4;
-  frame.x = innerWidth / 2; frame.y = innerHeight / 2 + 4;
+  frame.x = region.x + region.w / 2; frame.y = region.y + region.h / 2;
   // 프레임 높이에 3.3 m(점프 포함 인물)가 들어오도록 카메라 거리를 잡는다. 2x 는 화각을 반으로
-  camera.aspect = innerWidth / innerHeight;
-  const worldH = 3.3 * innerHeight / frame.h;
-  const baseFov = 40;
+  camera.aspect = W / H;
+  const baseFov = 40, worldH = 3.3 * H / frame.h;
   const dist = worldH / 2 / Math.tan(baseFov * D2R / 2);
   camera.fov = 2 * Math.atan(Math.tan(baseFov * D2R / 2) / zoom) / D2R;
   camera.position.set(0, 1.55, dist);
   camera.lookAt(0, zoom === 2 ? 1.75 : 1.45, 0);
+  // 프레임이 화면 정중앙이 아니어도 인물이 프레임 가운데 오도록 투영을 민다
+  camera.setViewOffset(W, H, W / 2 - frame.x, H / 2 - frame.y, W, H);
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', layout);
+addEventListener('orientationchange', () => setTimeout(layout, 200));
+visualViewport?.addEventListener('resize', layout);
 
 // ---------- 로딩 ----------
 const loader = new GLTFLoader();
@@ -187,7 +199,7 @@ function spawnWalker() {
   const near = Math.random() < 0.38;
   const z = near ? 2.4 + Math.random() * 0.8 : -1.6 - Math.random() * 1.6;
   const dirX = Math.random() < 0.5 ? 1 : -1;
-  const hw = halfWidthAt(z) / zoom + 1.2;
+  const hw = halfWidthAt(z) / zoom + 1.2 + Math.abs(frame.x - innerWidth / 2) / innerWidth * 6;
   model.position.set(-dirX * hw, 0, z); model.rotation.y = dirX * Math.PI / 2;
   const mixer = new THREE.AnimationMixer(model);
   const walk = mixer.clipAction(t.animations.find(a => a.name === 'Walk'));
@@ -227,6 +239,7 @@ function newMission() {
   const p = POSES[mission];
   $('mIcon').textContent = p.icon;
   $('mName').textContent = `${p.name} (+${TIER_SCORE[p.tier]})`;
+  if (state === 'play') layout();   // 카드 줄 수가 바뀌면 프레임 재계산
 }
 
 function composition() {
@@ -296,16 +309,16 @@ function drawUi() {
     ctx.beginPath(); ctx.moveTo(x, y + h * i / 3); ctx.lineTo(x + w, y + h * i / 3); ctx.stroke();
   }
   // 화면 모서리 카메라 앵글 + REC + 배터리 + FOCAL
-  const m = 10, L = 26, top = 140, bot = innerHeight - 128;
+  const m = region.x + 4, L = 22, top = region.y, bot = region.y + region.h, right = region.x + region.w - 4;
   ctx.strokeStyle = '#ffffffcc'; ctx.lineWidth = 3;
-  corner(m, top, 1, 1, L); corner(innerWidth - m, top, -1, 1, L); corner(m, bot, 1, -1, L); corner(innerWidth - m, bot, -1, -1, L);
+  corner(m, top, 1, 1, L); corner(right, top, -1, 1, L); corner(m, bot, 1, -1, L); corner(right, bot, -1, -1, L);
   ctx.font = '12px Galmuri11, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
-  if (Math.floor(performance.now() / 600) % 2) { ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(m + 12, top + 40, 5, 0, 7); ctx.fill(); }
-  ctx.fillStyle = '#fff'; ctx.fillText('REC', m + 22, top + 44);
+  if (Math.floor(performance.now() / 600) % 2) { ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(m + 12, top + 16, 5, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#fff'; ctx.fillText('REC', m + 22, top + 20);
   ctx.fillText(`FOCAL ${zoom === 2 ? '70' : '35'}mm`, m + 8, bot - 10);
-  ctx.textAlign = 'right'; ctx.fillText(place.name, innerWidth - m - 8, bot - 10);
-  ctx.strokeRect(innerWidth - m - 40, top + 34, 26, 12); ctx.fillRect(innerWidth - m - 14, top + 37, 3, 6);
-  ctx.fillRect(innerWidth - m - 38, top + 36, 22 * (1 - t / TIME), 8);
+  ctx.textAlign = 'right'; ctx.fillText(place.name, right - 8, bot - 10);
+  ctx.strokeRect(right - 40, top + 10, 26, 12); ctx.fillRect(right - 14, top + 13, 3, 6);
+  ctx.fillRect(right - 38, top + 12, 22 * (1 - t / TIME), 8);
   // 여친 얼굴 초점 브래킷: 지금 찍으면 좋으면 초록
   if (girl) {
     const hp = girl.headPoint(), s = 26 * zoom * (frame.h / 600);
@@ -318,7 +331,7 @@ function drawUi() {
     ctx.fillText(director.pose === 'crouch' ? '💨' : P.icon, G.x + G.w + 16, G.y + 20);
     if (reactT > 0) { ctx.font = '16px Galmuri11, sans-serif'; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText(react, G.x + G.w / 2, G.y - 8); ctx.fillText(react, G.x + G.w / 2, G.y - 8); }
   }
-  if (stage.active) { ctx.textAlign = 'center'; ctx.font = '14px Galmuri11'; ctx.fillStyle = '#ffe07a'; ctx.fillText(`✨ ${place.hlName}! 지금!`, frame.x, y - 8); }
+  if (stage.active) { ctx.textAlign = 'center'; ctx.font = '14px Galmuri11'; ctx.fillStyle = '#ffe07a'; ctx.fillText(`✨ ${place.hlName}! 지금!`, frame.x, y + 22); }
   if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash})`; ctx.fillRect(0, 0, innerWidth, innerHeight); }
 }
 
@@ -349,6 +362,7 @@ function begin() {
   newMission(); state = 'play';
   for (const id of ['title', 'pick', 'end']) $(id).classList.add('hidden');
   $('hud').classList.remove('hidden');
+  layout();
   sfx.bgm('bgm_xmas');
 }
 function end() {

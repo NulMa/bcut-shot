@@ -8,32 +8,49 @@
 html,body{background:#0d1022;font-family:'Galmuri11',system-ui,sans-serif}
 button{font-family:inherit}
 #gl{position:fixed;inset:0;display:block}
-canvas#c{position:fixed;inset:0;width:100vw;height:100vh;z-index:1;pointer-events:none}
+canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 .panel{background:#0d1226d9;border:2px solid #3a4580;border-radius:10px;color:#fff;box-shadow:0 2px 0 #0006}
-/* 상단 */
-#topL{position:fixed;z-index:10;top:calc(40px + env(safe-area-inset-top));left:8px;display:flex;gap:8px;padding:6px 8px;align-items:center;max-width:62vw}
-#topL .ic{width:44px;height:44px;border-radius:8px;background:#ffd34a22;display:flex;align-items:center;justify-content:center;font-size:28px;flex:none}
-#topL .t1{font-size:13px} #topL .t1 b{color:#ffd34a}
-#topL .t2{font-size:11px;opacity:.8;margin-top:2px}
-#topR{position:fixed;z-index:10;top:calc(40px + env(safe-area-inset-top));right:8px;display:flex;flex-direction:column;gap:6px;align-items:stretch}
-#topR .panel{padding:5px 8px;font-size:13px}
-#film{display:flex;gap:3px;margin-top:3px}
-#film span{width:10px;height:13px;border:1px solid #fff;border-radius:2px;background:#fff}
-#film span.used{background:transparent;opacity:.4}
-#row2{position:fixed;z-index:10;left:8px;right:8px;top:calc(110px + env(safe-area-inset-top));display:flex;justify-content:space-between;pointer-events:none}
-#row2 .panel{padding:3px 8px;font-size:11px}
 .good{color:#7dff8a} .mid{color:#ffd34a} .bad{color:#ff6a5a}
-/* 하단 */
-#bottom{position:fixed;z-index:10;left:0;right:0;bottom:0;padding:10px 12px calc(14px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr auto 1fr;align-items:center;background:linear-gradient(#0000,#000a)}
-#strip{display:flex;gap:4px;align-items:center;min-height:54px}
-#strip img{width:36px;height:48px;object-fit:cover;border:2px solid #fff;border-radius:3px;background:#222}
-#strip .n{font-size:10px;opacity:.8}
-#shutter{width:78px;height:78px;border-radius:50%;background:radial-gradient(#fff 55%,#ddd 70%);border:5px solid #f5c542;box-shadow:0 0 18px #f5c54288;padding:0}
+/* 상단: 미션 카드 | 시간·셔터, 아래 줄에 지표. 실제 높이를 재서 프레임을 그 아래에 맞춘다 */
+#topbar{position:fixed;z-index:10;top:calc(38px + env(safe-area-inset-top));left:8px;right:8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;pointer-events:none}
+#topL{max-width:440px}
+#topL{display:flex;gap:8px;padding:5px 8px;align-items:center;min-width:0}
+#topL .ic{width:38px;height:38px;border-radius:8px;background:#ffd34a22;display:flex;align-items:center;justify-content:center;font-size:24px;flex:none}
+#topL .t1{font-size:13px;line-height:1.35} #topL .t1 b{color:#ffd34a}
+#topL .t2{font-size:10px;opacity:.75;margin-top:2px}
+#topR{display:flex;flex-direction:column;gap:4px;justify-self:end}
+#topR .panel{padding:4px 8px;font-size:12px;white-space:nowrap}
+#film{display:flex;gap:3px;margin-top:3px}
+#film span{width:9px;height:12px;border:1px solid #fff;border-radius:2px;background:#fff}
+#film span.used{background:transparent;opacity:.4}
+#row2{grid-column:1/-1;display:flex;justify-content:space-between;gap:6px}
+#row2 .panel{padding:3px 8px;font-size:11px;white-space:nowrap}
+/* 하단: 안내 문구 + 썸네일 | 셔터 | 줌 */
+#bottom{position:fixed;z-index:10;left:0;right:0;bottom:0;padding:4px 12px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000a)}
+#hint{text-align:center;font-size:12px;opacity:.9;pointer-events:none;text-shadow:0 1px 2px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:6px}
+#controls{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+#strip{display:flex;gap:4px;align-items:center;min-height:50px}
+#strip img{width:33px;height:44px;object-fit:cover;border:2px solid #fff;border-radius:3px;background:#222}
+#shutter{width:72px;height:72px;border-radius:50%;background:radial-gradient(#fff 55%,#ddd 70%);border:5px solid #f5c542;box-shadow:0 0 18px #f5c54288;padding:0}
 #shutter:active{transform:scale(.94)}
 #zoom{justify-self:end;display:flex;gap:2px;background:#0008;border-radius:20px;padding:3px}
 #zoom button{border-radius:16px;padding:6px 10px;font-size:13px;background:transparent}
 #zoom button.on{background:#fff3;color:#ffd34a}
-#hint{position:fixed;z-index:10;left:0;right:0;bottom:calc(112px + env(safe-area-inset-bottom));text-align:center;font-size:12px;opacity:.85;pointer-events:none;text-shadow:0 1px 2px #000}
+@media (max-width:370px){ #topL .t2{display:none} #topL .ic{width:30px;height:30px;font-size:20px} #topL .t1{font-size:12px} #shutter{width:64px;height:64px} }
+/* 가로 화면: HUD 를 왼쪽 기둥, 조작을 오른쪽 기둥으로 */
+@media (orientation:landscape) and (max-height:560px){
+  #topbar{right:auto;width:min(250px,32vw);grid-template-columns:1fr;top:calc(36px + env(safe-area-inset-top))}
+  #topR{flex-direction:row;flex-wrap:wrap} #row2{flex-direction:column;align-items:flex-start}
+  #topL .t2{display:none}
+  #bottom{left:auto;top:0;width:130px;padding:8px calc(8px + env(safe-area-inset-right)) 8px 8px;display:flex;flex-direction:column;justify-content:center;background:linear-gradient(90deg,#0000,#000a)}
+  #controls{grid-template-columns:1fr;justify-items:center;gap:12px}
+  #zoom{justify-self:center} #strip{flex-direction:column;min-height:0;order:3}
+  #strip img{width:27px;height:36px}
+  #hint{white-space:normal;font-size:10px;order:4;margin:8px 0 0}
+  .places{max-width:640px} .place img{max-height:38vh;width:auto;aspect-ratio:3/4}
+  .overlay{overflow:auto;justify-content:flex-start;padding-top:40px}
+  #hud:not(.hidden) ~ .credit{display:none}
+}
 /* 오버레이 */
 .overlay{background:#0b0e1ee8;font-family:'Galmuri11',sans-serif}
 .logo{font-family:'Galmuri14','Galmuri11';font-size:34px;line-height:1.2;color:#ff9ec4;text-shadow:3px 3px 0 #6a2a52,0 0 18px #ff6fae88}
@@ -44,9 +61,12 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;z-index:1;pointer-event
 .place.sel{border-color:#ffe07a;box-shadow:0 0 14px #ffe07a88}
 .place img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;background:#222}
 .place .nm{font-size:13px} .place .lv{font-size:11px;color:#ffd34a}
-#gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;max-width:720px;width:100%}
+#endBtns{position:sticky;bottom:0;display:flex;gap:8px;padding:10px 0 calc(10px + env(safe-area-inset-bottom));width:100%;justify-content:center;background:linear-gradient(#0b0e1e00,#0b0e1e 40%)}
+#endBtns .big{font-size:17px;padding:10px 20px}
+#gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;max-width:720px;width:100%}
 #gallery div{background:#141a38;padding:5px;border-radius:8px;font-size:11px;text-align:left;line-height:1.4}
-#gallery img{width:100%;border-radius:4px;display:block;margin-bottom:3px}
+#gallery img{width:100%;max-height:30vh;object-fit:cover;border-radius:4px;display:block;margin-bottom:3px}
+#end .logo{font-size:clamp(18px,6vw,24px)!important}
 #gallery .best{outline:3px solid #ffe07a}
 #mute{position:fixed;z-index:101;top:8px;left:80px;background:#0008;font-size:13px;padding:4px 8px}
 .credit{position:fixed;right:6px;bottom:2px;font-size:9px;opacity:.45;z-index:11;font-family:system-ui;pointer-events:none}
@@ -57,14 +77,18 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;z-index:1;pointer-event
 <canvas id="c"></canvas>
 
 <div id="hud" class="hidden">
-  <div id="topL" class="panel"><div class="ic" id="mIcon">🫶</div><div><div class="t1">🎯 미션 포즈: <b id="mName"></b></div><div class="t2" id="mSub">행인 최소화! (지나가는 사람 피하기)</div></div></div>
-  <div id="topR"><div class="panel" id="timer">⏳ 45초</div><div class="panel">📷 셔터 <span id="shotN">0/5</span><div id="film"></div></div></div>
-  <div id="row2"><div class="panel">구도: <b id="comp">-</b></div><div class="panel">행인 방해: <b id="crowd">-</b></div></div>
-  <div id="hint">최고의 타이밍에 셔터를 누르세요!</div>
+  <div id="topbar">
+    <div id="topL" class="panel"><div class="ic" id="mIcon">🫶</div><div style="min-width:0"><div class="t1">🎯 미션: <b id="mName"></b></div><div class="t2" id="mSub">지나가는 사람 피해서 찍기!</div></div></div>
+    <div id="topR"><div class="panel" id="timer">⏳ 45초</div><div class="panel">📷 <span id="shotN">0/5</span><div id="film"></div></div></div>
+    <div id="row2"><div class="panel">구도: <b id="comp">-</b></div><div class="panel">행인 방해: <b id="crowd">-</b></div></div>
+  </div>
   <div id="bottom">
-    <div id="strip"></div>
-    <button id="shutter" aria-label="셔터"></button>
-    <div id="zoom"><button data-z="1" class="on">1x</button><button data-z="2">2x</button></div>
+    <div id="hint">최고의 타이밍에 셔터를 누르세요!</div>
+    <div id="controls">
+      <div id="strip"></div>
+      <button id="shutter" aria-label="셔터"></button>
+      <div id="zoom"><button data-z="1" class="on">1x</button><button data-z="2">2x</button></div>
+    </div>
   </div>
 </div>
 
@@ -83,7 +107,7 @@ canvas#c{position:fixed;inset:0;width:100vw;height:100vh;z-index:1;pointer-event
   <div class="logo" style="font-size:24px" id="endTitle"></div>
   <div id="endSub" style="font-size:13px"></div>
   <div id="gallery"></div>
-  <div style="display:flex;gap:8px"><button class="big" id="retry">다시 찍기</button><button class="big" id="change" style="background:linear-gradient(#7d8cff,#4b5ad9)">장소 변경</button></div>
+  <div id="endBtns"><button class="big" id="retry">다시 찍기</button><button class="big" id="change" style="background:linear-gradient(#7d8cff,#4b5ad9)">장소 변경</button></div>
 </div>
 <div class="credit">3D by Polyfork (polyfork.dev) CC BY 4.0 · SFX/BGM OpenGameArt CC0 · Galmuri OFL</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
