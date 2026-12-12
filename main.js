@@ -18,6 +18,14 @@ const WALKER_IDS = ['slot-tourist-08b37d', 'skate-filmer-b9d393', 'hiker-visitor
 const PROP_IDS = ['village-christmas-tree-54277a', 'christmas-market-stall-e0ebe9', 'hot-cocoa-stand-884f36', 'candy-cane-arch-c17ce3', 'garland-lamp-post-af02f0',
   'carousel-39cbc8', 'front-yard-fir-tree-0a278d', 'wrapped-present-pile-b2ddd9', 'library-book-stack-double-ce8d7f', 'alcove-bookcase-83894d', 'department-store-ffbd58'];
 const $ = id => document.getElementById(id);
+// 화면 크기 = #phone 크기 (PC 에서는 가운데 세로 화면, 휴대폰에서는 전체 화면). 전역 innerWidth/innerHeight 를 가린다
+const phone = $('phone');
+let innerWidth = phone.clientWidth, innerHeight = phone.clientHeight;
+/** 요소 위치를 #phone 기준 좌표로 */
+function rectIn(el) {
+  const r = el.getBoundingClientRect(), o = phone.getBoundingClientRect();
+  return { left: r.left - o.left, right: r.right - o.left, top: r.top - o.top, bottom: r.bottom - o.top, width: r.width, height: r.height };
+}
 
 // ---------- 렌더러 / 씬 ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -25,7 +33,7 @@ renderer.setPixelRatio(Math.min(2, devicePixelRatio));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.domElement.id = 'gl';
-document.body.prepend(renderer.domElement);
+phone.prepend(renderer.domElement);
 const ui = $('c'), ctx = ui.getContext('2d');
 
 const scene = new THREE.Scene();
@@ -41,9 +49,9 @@ scene.add(hemi, dir);
 const frame = { x: 0, y: 0, w: 0, h: 0 };
 const region = { x: 0, y: 0, w: 0, h: 0 };   // 프레임이 놓일 수 있는 빈 영역 (모서리 장식 기준)
 function freeRegion(W, H) {
-  const top = $('topbar').getBoundingClientRect(), bot = $('bottom').getBoundingClientRect();
+  const top = rectIn($('topbar')), bot = rectIn($('bottom'));
   if (state === 'dress') {   // 꾸미기: 옷 패널 위(가로면 왼쪽)의 빈 곳
-    const p = $('dPanel').getBoundingClientRect();
+    const p = rectIn($('dPanel'));
     return p.left > 10 ? { x: 8, y: 84, w: p.left - 16, h: H - 92 } : { x: 8, y: 84, w: W - 16, h: p.top - 90 };
   }
   if (!top.height) return { x: 8, y: 150, w: W - 16, h: H - 300 };     // HUD 숨김(로딩·썸네일) 시 기본값
@@ -51,6 +59,7 @@ function freeRegion(W, H) {
   return { x: 6, y: top.bottom + 6, w: W - 12, h: bot.top - top.bottom - 10 };
 }
 function layout() {
+  innerWidth = phone.clientWidth; innerHeight = phone.clientHeight;
   const W = innerWidth, H = innerHeight;
   renderer.setSize(W, H);
   ui.width = W * devicePixelRatio; ui.height = H * devicePixelRatio;

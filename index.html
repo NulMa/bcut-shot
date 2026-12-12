@@ -7,6 +7,13 @@
 <style>
 html,body{background:#0d1022;font-family:'Galmuri11',system-ui,sans-serif}
 button{font-family:inherit}
+/* 모든 화면 요소는 #phone 안에 있다. transform 이 있어 안쪽 fixed 요소의 기준이 화면이 아니라 #phone 이 된다 */
+#phone{position:fixed;inset:0;overflow:hidden;background:#0d1022;transform:translateZ(0)}
+/* PC(마우스): 휴대폰 카메라처럼 세로 화면을 가운데 고정, 양옆은 단색 레터박스 */
+@media (hover:hover) and (pointer:fine){
+  html,body{background:#000}
+  #phone{left:50%;right:auto;width:min(100vw,calc(100vh * 9 / 19.5));transform:translateX(-50%)}
+}
 #gl{position:fixed;inset:0;display:block}
 canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 .panel{background:#0d1226d9;border:2px solid #3a4580;border-radius:10px;color:#fff;box-shadow:0 2px 0 #0006}
@@ -35,7 +42,7 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 #shutter:active{transform:scale(.94)}
 @media (max-width:370px){ #topL .t2{display:none} #topL .ic{width:30px;height:30px;font-size:20px} #topL .t1{font-size:12px} #shutter{width:64px;height:64px} }
 /* 가로 화면: HUD 를 왼쪽 기둥, 조작을 오른쪽 기둥으로 */
-@media (orientation:landscape) and (max-height:560px){
+@media (orientation:landscape) and (max-height:560px) and (pointer:coarse){
   #topbar{right:auto;width:min(250px,32vw);grid-template-columns:1fr;top:calc(36px + env(safe-area-inset-top))}
   #topR{flex-direction:row;flex-wrap:wrap} #row2{flex-direction:column;align-items:flex-start}
   #topL .t2{display:none}
@@ -94,7 +101,7 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 #dGrid .shape input{width:100%}
 #dGrid #shapeReset{align-self:flex-start;font-size:11px;padding:4px 10px;border-radius:6px;background:#1b2246;border:1px solid #3a4580;color:#fff}
 #dCount{font-size:11px;opacity:.6}
-@media (orientation:landscape) and (max-height:560px){
+@media (orientation:landscape) and (max-height:560px) and (pointer:coarse){
   #dPanel{left:auto;top:0;width:min(56vw,460px);height:auto;border-radius:14px 0 0 14px}
   #dTop{right:min(56vw,460px)}
 }
@@ -109,6 +116,7 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 .credit{position:fixed;right:6px;bottom:2px;font-size:9px;opacity:.45;z-index:11;font-family:system-ui;pointer-events:none}
 </style></head>
 <body>
+<div id="phone">
 <a class="back" href="../">← 목록</a>
 <button id="mute">🔊</button>
 <canvas id="c"></canvas>
@@ -161,6 +169,7 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 </div>
 <div id="toast"></div>
 <div class="credit">3D by Polyfork (polyfork.dev) CC BY 4.0 · SFX OpenGameArt CC0 · BGM OpenTracks · Galmuri OFL</div>
+</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module" src="main.js"></script>
 </body></html>
