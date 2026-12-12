@@ -6,6 +6,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { POSES, CROUCH, MISSION_POOL, TIER_SCORE } from './poses.js';
 import { PLACES, buildPlace } from './stages.js';
 import { sfx, mountSoundPanel } from '../shared/audio.js';
+import { TABS, EXTRAS, Wardrobe, catalog, thumbUrl, defaultOutfit, randomOutfit } from './outfit.js';
 
 const params = new URLSearchParams(location.search);
 const LAB = params.has('lab');
@@ -41,6 +42,10 @@ const region = { x: 0, y: 0, w: 0, h: 0 };   // 프레임이 놓일 수 있는 �
 let zoom = 1;
 function freeRegion(W, H) {
   const top = $('topbar').getBoundingClientRect(), bot = $('bottom').getBoundingClientRect();
+  if (state === 'dress') {   // 꾸미기: 옷 패널 위(가로면 왼쪽)의 빈 곳
+    const p = $('dPanel').getBoundingClientRect();
+    return p.left > 10 ? { x: 8, y: 44, w: p.left - 16, h: H - 52 } : { x: 8, y: 44, w: W - 16, h: p.top - 50 };
+  }
   if (!top.height) return { x: 8, y: 150, w: W - 16, h: H - 300 };     // HUD 숨김(로딩·썸네일) 시 기본값
   if (W > H && bot.left > W / 2) return { x: top.right + 8, y: 8, w: bot.left - top.right - 16, h: H - 16 };   // 가로: 좌·우 기둥 사이
   return { x: 6, y: top.bottom + 6, w: W - 12, h: bot.top - top.bottom - 10 };
@@ -84,7 +89,6 @@ class Girl {
     this.model = SkeletonUtils.clone(gltf.scene);
     this.model.traverse(o => {
       if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; }
-      if (/hat|righthand/i.test(o.name)) o.visible = false;
     });
     this.bones = boneMap(this.model);
     this.hipH = this.bones.Hips.position.y;
@@ -96,21 +100,8 @@ class Girl {
     this.targets = {}; this.flip = 0; this.flipT = 0; this.yaw = 0; this.yawT = 0; this.lift = 0; this.ground = 0;
     this.blinkT = 2; this.eyes = true;
     this.x = 0; this.xT = 0;
-    this.dressUp();
+    this.ward = new Wardrobe(this.model, this.bones);   // 옷은 outfit.js 가 입힌다
     this.setPose(POSES.stand.bones);
-  }
-  // 루돌프 머리띠 + 귀마개 (시안의 루돌프 컨셉)
-  dressUp() {
-    const head = this.bones.Head; if (!head) return;
-    const g = new THREE.Group();
-    const brown = new THREE.MeshLambertMaterial({ color: 0x7a4a22 }), red = new THREE.MeshLambertMaterial({ color: 0xd9304a }), white = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    for (const s of [-1, 1]) {
-      const a = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.16, 6), brown); a.position.set(s * 0.06, 0.3, 0); a.rotation.z = -s * 0.35; g.add(a);
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.08, 6), brown); b.position.set(s * 0.1, 0.34, 0); b.rotation.z = -s * 1.1; g.add(b);
-      const muff = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), white); muff.position.set(s * 0.12, 0.13, 0); muff.scale.set(0.6, 1, 1); g.add(muff);
-    }
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.01, 6, 20, Math.PI), red); band.position.set(0, 0.13, 0); g.add(band);
-    head.add(g);
   }
   setPose(bones, extra = {}) {
     this.targets = {};
@@ -384,6 +375,7 @@ function end() {
 function saveBest(v) { const k = `p3-best-${place.id}`, b = Math.max(v, +(localStorage.getItem(k) || 0)); localStorage.setItem(k, b); return b; }
 
 function showPick() {
+  const st = state; state = 'thumbs'; layout(); makeThumbs(); state = st;
   $('places').innerHTML = '';
   PLACES.forEach((p, i) => {
     const b = document.createElement('button'); b.className = 'place' + (i === placeIdx ? ' sel' : '');
@@ -395,12 +387,63 @@ function showPick() {
   $('pick').classList.remove('hidden');
 }
 
+// ---------- 여친 꾸미기 ----------
+const OUTFIT_KEY = 'p3-outfit';
+let dTab = 'hat';
+function saveOutfit() { localStorage.setItem(OUTFIT_KEY, JSON.stringify(girl.ward.snapshot())); }
+async function showDress() {
+  for (const id of ['title', 'pick', 'end']) $(id).classList.add('hidden');
+  state = 'dress'; girl.setPose(POSES.stand.bones); girl.xT = 0;
+  $('dress').classList.remove('hidden');
+  renderTabs(); await renderGrid(); layout();
+}
+function renderTabs() {
+  $('dTabs').innerHTML = TABS.map(t => `<button data-t="${t.id}" class="${t.id === dTab ? 'on' : ''}">${t.icon}<span>${t.name}</span></button>`).join('');
+}
+async function renderGrid() {
+  const idx = await catalog(), list = idx.tabs[dTab], rows = Math.ceil(list.length / idx.cols), cur = girl.ward.worn[dTab]?.id || null;
+  const cell = (id, inner, style = '', title = '') => `<button class="it${id === cur ? ' sel' : ''}" data-id="${id ?? ''}" style="${style}" title="${title}">${inner}</button>`;
+  const html = [cell(null, '<span class="none">✕<br>없음</span>')];
+  for (const e of EXTRAS[dTab] || []) html.push(cell(e.id, `<span class="ex">${e.icon}</span>`, '', e.name));
+  list.forEach((it, i) => {
+    const x = (i % idx.cols) / (idx.cols - 1) * 100, y = rows > 1 ? Math.floor(i / idx.cols) / (rows - 1) * 100 : 0;
+    html.push(cell(it.f, '', `background-image:url(${thumbUrl(dTab)});background-size:${idx.cols * 100}% auto;background-position:${x}% ${y}%`));
+  });
+  $('dGrid').innerHTML = html.join('');
+  $('dCount').textContent = `${list.length + (EXTRAS[dTab] || []).length}종`;
+  renderColors();
+}
+function renderColors() {
+  const w = girl.ward.worn[dTab], pal = girl.ward.palette(dTab);
+  $('dColors').innerHTML = !w?.id ? '<span class="lbl">입은 게 없어요</span>' : !pal.length ? '<span class="lbl">불러오는 중…</span>' :
+    '<span class="lbl">부위별 색</span>' + pal.map((k, i) => `<label class="sw" title="부위 ${i + 1}"><input type="color" data-k="${i}" value="${w.colors[i] || k}"></label>`).join('') +
+    '<button id="dColReset">원래 색</button>';
+}
+$('dTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sfx.play('click'); dTab = b.dataset.t; renderTabs(); renderGrid(); });
+$('dGrid').addEventListener('click', async e => {
+  const b = e.target.closest('.it'); if (!b) return; sfx.play('select');
+  [...$('dGrid').children].forEach(c => c.classList.toggle('sel', c === b));
+  const tab = dTab; await girl.ward.wear(tab, b.dataset.id || null); saveOutfit();
+  if (tab === dTab) renderColors();
+});
+$('dColors').addEventListener('input', e => { if (e.target.dataset.k) { girl.ward.recolor(dTab, e.target.dataset.k, e.target.value); saveOutfit(); } });
+$('dColors').addEventListener('click', async e => { if (e.target.id === 'dColReset') { await girl.ward.resetColors(dTab); saveOutfit(); renderColors(); } });
+$('dRand').onclick = async () => { sfx.play('click'); await girl.ward.apply(await randomOutfit()); saveOutfit(); renderGrid(); };
+$('dReset').onclick = async () => { sfx.play('click'); await girl.ward.apply(await defaultOutfit()); saveOutfit(); renderGrid(); };
+$('dDone').onclick = () => { sfx.play('click'); $('dress').classList.add('hidden'); girl.yawT = 0; showPick(); };
+// 드래그로 돌려 보기
+let dragX = null;
+renderer.domElement.addEventListener('pointerdown', e => { if (state === 'dress') dragX = e.clientX; });
+addEventListener('pointermove', e => { if (dragX !== null) { girl.yawT += (e.clientX - dragX) * 0.012; girl.yaw = girl.yawT; dragX = e.clientX; } });
+addEventListener('pointerup', () => { dragX = null; });
+
 // ---------- 입력 ----------
 $('shutter').addEventListener('pointerdown', e => { e.preventDefault(); shoot(); });
 addEventListener('keydown', e => { if (e.key === ' ') { e.preventDefault(); shoot(); } if (e.key === 'z') setZoom(zoom === 1 ? 2 : 1); });
 function setZoom(z) { zoom = z; layout(); [...$('zoom').children].forEach(b => b.classList.toggle('on', +b.dataset.z === z)); sfx.play('click'); }
 $('zoom').addEventListener('click', e => { const z = +e.target.dataset?.z; if (z) setZoom(z); });
-$('startBtn').onclick = () => { sfx.unlock(); sfx.play('click'); showPick(); };
+$('startBtn').onclick = () => { sfx.unlock(); sfx.play('click'); showDress(); };
+$('dressBtn').onclick = () => { sfx.play('click'); showDress(); };
 $('goBtn').onclick = () => { sfx.play('click'); setPlace(placeIdx); begin(); };
 $('retry').onclick = () => begin();
 $('change').onclick = () => showPick();
@@ -417,7 +460,8 @@ function loop() {
     if (spawnT <= 0) { spawnWalker(); spawnT = place.spawn[0] + Math.random() * (place.spawn[1] - place.spawn[0]); }
     hud();
   }
-  if (director) director.update(dt, state === 'play' ? mission : null);
+  if (state === 'dress') girl.update(dt);
+  else if (director) director.update(dt, state === 'play' ? mission : null);
   updateWalkers(dt);
   if (stage && stage.update(now, dt) && state === 'play') sfx.play('select', { vol: 0.5, rate: 1.4 });
   reactT -= dt;
@@ -448,6 +492,20 @@ function loop() {
   for (const p of PLACES) { const b = buildPlace(p.id, put); scene.add(b.group); built[p.id] = b; }
   girl = new Girl(gfG); scene.add(girl.root);
   director = new Director(girl);
+  try { await girl.ward.apply(JSON.parse(localStorage.getItem(OUTFIT_KEY)) || await defaultOutfit()); }
+  catch { await girl.ward.apply(await defaultOutfit()); }
+  makeThumbs();
+  setPlace(0);
+  if (params.has("debug")) window.__dbg = { scene, camera, built, THREE, girl };
+  walkerTemplates = await Promise.all(WALKER_IDS.map(load));
+  sfx.preload(['shutter', 'click', 'select', 'clear']);
+  $('loading').textContent = ''; $('startBtn').disabled = false;
+  state = 'ready';
+  loop();
+})();
+
+function makeThumbs() {
+  const keep = placeIdx;
   for (let i = 0; i < PLACES.length; i++) {
     setPlace(i); built[PLACES[i].id].update(0, 0.016);
     girl.setPose(POSES.v.bones, POSES.v); for (let k = 0; k < 40; k++) girl.update(0.05);
@@ -456,11 +514,5 @@ function loop() {
     c.getContext('2d').drawImage(renderer.domElement, (frame.x - frame.w / 2) * pr, (frame.y - frame.h / 2) * pr, frame.w * pr, frame.h * pr, 0, 0, 180, 240);
     built[PLACES[i].id].thumb = c.toDataURL('image/jpeg', 0.8);
   }
-  setPlace(0);
-  if (params.has("debug")) window.__dbg = { scene, camera, built, THREE };
-  walkerTemplates = await Promise.all(WALKER_IDS.map(load));
-  sfx.preload(['shutter', 'click', 'select', 'clear']);
-  $('loading').textContent = ''; $('startBtn').disabled = false;
-  state = 'ready';
-  loop();
-})();
+  setPlace(keep);
+}

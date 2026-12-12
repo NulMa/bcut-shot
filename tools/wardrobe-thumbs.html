@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>옷장 썸네일 생성 (개발용)</title>
+<style>body{background:#111;color:#ccc;font:13px sans-serif}canvas{display:block;margin:6px 0;max-width:100%;image-rendering:pixelated}</style></head>
+<body>
+<p>개발용 도구: wardrobe/index.json 의 옷 조각을 하나씩 렌더해 탭별 썸네일 시트(16열 × 64px)를 만든다. 결과는 window.__sheets[탭] (jpeg dataURL).</p>
+<div id="log"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const idx = await (await fetch('../wardrobe/index.json')).json();
+const S = idx.thumb, COLS = idx.cols, R = 128;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(R, R);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b2246);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x556677, 2.4));
+const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(1.5, 2, 3); scene.add(key);
+const cam = new THREE.PerspectiveCamera(22, 1, 0.01, 50);
+const loader = new GLTFLoader();
+window.__sheets = {}; window.__done = false;
+const log = t => document.getElementById('log').insertAdjacentHTML('beforeend', t + '<br>');
+for (const [tab, items] of Object.entries(idx.tabs)) {
+  const rows = Math.ceil(items.length / COLS);
+  const sheet = document.createElement('canvas'); sheet.width = COLS * S; sheet.height = rows * S;
+  const g = sheet.getContext('2d'); g.fillStyle = '#1b2246'; g.fillRect(0, 0, sheet.width, sheet.height);
+  for (let i = 0; i < items.length; i++) {
+    try {
+      const gl = await loader.loadAsync(`../wardrobe/${tab}/${items[i].f}.glb`);
+      const root = gl.scene; root.updateMatrixWorld(true);
+      const box = new THREE.Box3(); root.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (o.isSkinnedMesh) { o.skeleton.update(); o.computeBoundingBox(); box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld)); } else { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } } });
+      const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+      const r = Math.max(sz.x, sz.y, sz.z * 0.8) * 0.62 + 0.02;
+      const d = r / Math.tan(cam.fov * Math.PI / 360);
+      cam.position.set(c.x + d * 0.35, c.y + d * 0.12, c.z + d * 0.94); cam.lookAt(c);
+      scene.add(root); renderer.render(scene, cam); scene.remove(root);
+      g.drawImage(renderer.domElement, 0, 0, R, R, (i % COLS) * S, Math.floor(i / COLS) * S, S, S);
+    } catch (e) { log(`실패 ${tab}/${items[i].f}: ${e.message}`); }
+  }
+  window.__sheets[tab] = sheet.toDataURL('image/jpeg', 0.82);
+  document.body.appendChild(sheet);
+  log(`${tab}: ${items.length}개 완료`);
+}
+window.__done = true; log('끝');
+</script></body></html>

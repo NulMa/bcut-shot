@@ -69,6 +69,31 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 #end .logo{font-size:clamp(18px,6vw,24px)!important}
 #gallery .best{outline:3px solid #ffe07a}
 #mute{position:fixed;z-index:101;top:8px;left:80px;background:#0008;font-size:13px;padding:4px 8px}
+/* 꾸미기: 아래(가로면 오른쪽) 옷 패널, 위쪽 빈 곳에 여친 */
+#dress{position:fixed;inset:0;z-index:20;pointer-events:none}
+#dTop{position:absolute;top:calc(6px + env(safe-area-inset-top));left:0;right:0;text-align:center;color:#fff;pointer-events:none}
+#dTop .logo{font-size:20px} #dTop small{font-size:11px;opacity:.7}
+#dPanel{position:absolute;left:0;right:0;bottom:0;height:min(50vh,430px);display:flex;flex-direction:column;pointer-events:auto;border-radius:14px 14px 0 0;border-bottom:0;padding-bottom:env(safe-area-inset-bottom)}
+#dTabs{display:flex;overflow-x:auto;gap:4px;padding:6px 6px 4px;flex:none;scrollbar-width:none}
+#dTabs button{flex:none;display:flex;flex-direction:column;align-items:center;font-size:16px;padding:3px 7px;border-radius:8px;background:#1b2246;border:2px solid #3a4580;color:#fff}
+#dTabs button span{font-size:10px;margin-top:1px;white-space:nowrap}
+#dTabs button.on{border-color:#ffe07a;background:#3a3250;color:#ffe07a}
+#dGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:4px;overflow-y:auto;flex:1;padding:4px 6px;min-height:0;align-content:start}
+.it{aspect-ratio:1;border:2px solid #3a4580;border-radius:8px;background:#1b2246 no-repeat;padding:0;color:#fff;font-size:10px}
+.it.sel{border-color:#ffe07a;box-shadow:0 0 0 2px #ffe07a66 inset}
+.it .ex{font-size:24px} .it .none{opacity:.7;line-height:1.3}
+#dColors{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:5px 8px;border-top:1px solid #3a4580;font-size:11px;flex:none;min-height:34px}
+#dColors .lbl{opacity:.8;margin-right:2px}
+#dColors .sw input{width:30px;height:24px;border:2px solid #fff8;border-radius:6px;padding:0;background:none;cursor:pointer}
+#dColors button{font-size:11px;padding:3px 8px;border-radius:6px;background:#1b2246;border:1px solid #3a4580;color:#fff}
+#dBtns{display:flex;gap:6px;padding:6px 8px 8px;align-items:center;flex:none}
+#dBtns>button:not(.big){font-size:13px;padding:8px 10px;border-radius:10px;background:#1b2246;border:2px solid #3a4580;color:#fff}
+#dBtns .big{margin-left:auto;font-size:15px;padding:9px 16px}
+#dCount{font-size:11px;opacity:.6}
+@media (orientation:landscape) and (max-height:560px){
+  #dPanel{left:auto;top:0;width:min(56vw,460px);height:auto;border-radius:14px 0 0 14px}
+  #dTop{right:min(56vw,460px)}
+}
 .credit{position:fixed;right:6px;bottom:2px;font-size:9px;opacity:.45;z-index:11;font-family:system-ui;pointer-events:none}
 </style></head>
 <body>
@@ -107,7 +132,16 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
   <div class="logo" style="font-size:24px" id="endTitle"></div>
   <div id="endSub" style="font-size:13px"></div>
   <div id="gallery"></div>
-  <div id="endBtns"><button class="big" id="retry">다시 찍기</button><button class="big" id="change" style="background:linear-gradient(#7d8cff,#4b5ad9)">장소 변경</button></div>
+  <div id="endBtns"><button class="big" id="retry">다시 찍기</button><button class="big" id="change" style="background:linear-gradient(#7d8cff,#4b5ad9)">장소 변경</button><button class="big" id="dressBtn" style="background:linear-gradient(#9be07a,#4fae3a)">옷 바꾸기</button></div>
+</div>
+<div id="dress" class="hidden">
+  <div id="dTop"><div class="logo">👗 여친 꾸미기</div><small>화면을 끌어서 돌려 보기</small></div>
+  <div id="dPanel" class="panel">
+    <div id="dTabs"></div>
+    <div id="dGrid"></div>
+    <div id="dColors"></div>
+    <div id="dBtns"><button id="dRand">🎲 랜덤</button><button id="dReset">↺ 기본</button><span id="dCount"></span><button class="big" id="dDone">장소 고르기 →</button></div>
+  </div>
 </div>
 <div class="credit">3D by Polyfork (polyfork.dev) CC BY 4.0 · SFX OpenGameArt CC0 · BGM OpenTracks · Galmuri OFL</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
