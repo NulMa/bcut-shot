@@ -217,9 +217,17 @@ export class Wardrobe {
   remove(tab) { const w = this.worn[tab]; if (w?.obj) { w.obj.removeFromParent(); w.obj = null; } }
   /** 위에 입은 옷에 덮인 아래층 면을 숨긴다 (기본 자세에서 한 번 계산) */
   mask() {
+    // 직접 만든 소품은 뼈에 붙은 일반 도형이라, 지금 자세 → 붙은 뼈 기준 → 기본 자세 좌표로 옮겨 둔다
+    this.model.updateMatrixWorld(true);
+    const bindInv = new THREE.Matrix4().copy(this.body.bindMatrix).invert(), inv = new THREE.Matrix4();
+    for (const w of Object.values(this.worn)) if (w?.id?.startsWith?.('x:')) for (const m of w.meshes || []) {
+      let bone = m.parent; while (bone && !bone.isBone) bone = bone.parent;
+      const ibm = bone && this.ibm[bone.name]; if (!ibm) continue;
+      m.userData.restM = new THREE.Matrix4().copy(ibm).invert().premultiply(bindInv).multiply(inv.copy(bone.matrixWorld).invert()).multiply(m.matrixWorld);
+    }
     for (const [low, ups] of Object.entries(COVER)) {
       const lw = this.worn[low]; if (!lw?.meshes) continue;
-      const upMeshes = ups.flatMap(u => (this.worn[u]?.id && !this.worn[u].id.startsWith('x:') && this.worn[u].meshes) || []);
+      const upMeshes = ups.flatMap(u => (this.worn[u]?.id && this.worn[u].meshes) || []);
       const grid = upMeshes.length ? new TriGrid(upMeshes) : null;
       for (const m of lw.meshes) {
         if (!m.isSkinnedMesh) continue;
@@ -324,9 +332,10 @@ export class TriGrid {
     this.cell = cell; this.map = new Map(); this.tris = [];
     const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
     for (const m of meshes) {
-      const P = m.geometry.getAttribute('position');
-      for (let t = 0; t + 2 < P.count; t += 3) {
-        a.fromBufferAttribute(P, t); b.fromBufferAttribute(P, t + 1); c.fromBufferAttribute(P, t + 2);
+      const P = m.geometry.getAttribute('position'), I = m.geometry.index, R = m.userData.restM, n = I ? I.count : P.count;
+      const at = (v, i) => { v.fromBufferAttribute(P, I ? I.getX(i) : i); if (R) v.applyMatrix4(R); };
+      for (let t = 0; t + 2 < n; t += 3) {
+        at(a, t); at(b, t + 1); at(c, t + 2);
         const id = this.tris.length; this.tris.push([a.clone(), b.clone(), c.clone()]);
         const lo = [0, 1, 2].map(i => Math.floor(Math.min(a.getComponent(i), b.getComponent(i), c.getComponent(i)) / cell));
         const hi = [0, 1, 2].map(i => Math.floor(Math.max(a.getComponent(i), b.getComponent(i), c.getComponent(i)) / cell));
