@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>여자친구 인생샷 찍어주기</title>
+<title>삐끗하면 B컷</title>
 <link rel="stylesheet" href="../shared/base.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
 <style>
@@ -33,9 +33,6 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 #strip img{width:33px;height:44px;object-fit:cover;border:2px solid #fff;border-radius:3px;background:#222}
 #shutter{width:72px;height:72px;border-radius:50%;background:radial-gradient(#fff 55%,#ddd 70%);border:5px solid #f5c542;box-shadow:0 0 18px #f5c54288;padding:0}
 #shutter:active{transform:scale(.94)}
-#zoom{justify-self:end;display:flex;gap:2px;background:#0008;border-radius:20px;padding:3px}
-#zoom button{border-radius:16px;padding:6px 10px;font-size:13px;background:transparent}
-#zoom button.on{background:#fff3;color:#ffd34a}
 @media (max-width:370px){ #topL .t2{display:none} #topL .ic{width:30px;height:30px;font-size:20px} #topL .t1{font-size:12px} #shutter{width:64px;height:64px} }
 /* 가로 화면: HUD 를 왼쪽 기둥, 조작을 오른쪽 기둥으로 */
 @media (orientation:landscape) and (max-height:560px){
@@ -44,7 +41,7 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
   #topL .t2{display:none}
   #bottom{left:auto;top:0;width:130px;padding:8px calc(8px + env(safe-area-inset-right)) 8px 8px;display:flex;flex-direction:column;justify-content:center;background:linear-gradient(90deg,#0000,#000a)}
   #controls{grid-template-columns:1fr;justify-items:center;gap:12px}
-  #zoom{justify-self:center} #strip{flex-direction:column;min-height:0;order:3}
+  #strip{flex-direction:column;min-height:0;order:3}
   #strip img{width:27px;height:36px}
   #hint{white-space:normal;font-size:10px;order:4;margin:8px 0 0}
   .places{max-width:640px} .place img{max-height:38vh;width:auto;aspect-ratio:3/4}
@@ -62,7 +59,7 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 .place img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;background:#222}
 .place .nm{font-size:13px} .place .lv{font-size:11px;color:#ffd34a}
 #endBtns{position:sticky;bottom:0;display:flex;gap:8px;padding:10px 0 calc(10px + env(safe-area-inset-bottom));width:100%;justify-content:center;background:linear-gradient(#0b0e1e00,#0b0e1e 40%)}
-#endBtns .big{font-size:17px;padding:10px 20px}
+#endBtns .big{font-size:15px;padding:10px 12px;white-space:nowrap}
 #gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;max-width:720px;width:100%}
 #gallery div{background:#141a38;padding:5px;border-radius:8px;font-size:11px;text-align:left;line-height:1.4}
 #gallery img{width:100%;max-height:30vh;object-fit:cover;border-radius:4px;display:block;margin-bottom:3px}
@@ -94,6 +91,14 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
   #dPanel{left:auto;top:0;width:min(56vw,460px);height:auto;border-radius:14px 0 0 14px}
   #dTop{right:min(56vw,460px)}
 }
+#card{width:min(78vw,320px);border-radius:10px;box-shadow:0 4px 18px #0008;background:#1b2250;aspect-ratio:720/1180}
+#card:not([src]),#card[src=""]{visibility:hidden}
+#shareBtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#shareBtns button{font-size:14px;padding:9px 14px;border-radius:10px;background:#1b2246;border:2px solid #ffe07a;color:#fff}
+#linkBox{width:min(90vw,360px);font-size:12px;padding:6px;border-radius:6px;border:1px solid #3a4580;background:#0d1226;color:#fff}
+#friend{font-size:13px;color:#ffe07a;background:#3a325088;padding:6px 12px;border-radius:8px}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 16px;border-radius:20px;font-size:13px;z-index:200;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
 .credit{position:fixed;right:6px;bottom:2px;font-size:9px;opacity:.45;z-index:11;font-family:system-ui;pointer-events:none}
 </style></head>
 <body>
@@ -112,13 +117,14 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
     <div id="controls">
       <div id="strip"></div>
       <button id="shutter" aria-label="셔터"></button>
-      <div id="zoom"><button data-z="1" class="on">1x</button><button data-z="2">2x</button></div>
+      <div></div>
     </div>
   </div>
 </div>
 
 <div id="title" class="overlay">
-  <div class="logo">📸 여자친구<br>인생샷<small>찍어주기 🎄</small></div>
+  <div class="logo">📸 삐끗하면<br>B컷<small>여자친구 인생샷 찍어주기 🎄</small></div>
+  <div id="friend" hidden></div>
   <p style="font-size:13px;line-height:1.7;opacity:.9">카메라는 고정! 타이밍이 전부다.<br>미션 포즈 · 눈 뜬 순간 · 반짝이는 배경 · <b>행인 없이</b><br>셔터는 단 5장, 45초.</p>
   <button class="big" id="startBtn" disabled>시작하기</button>
   <div id="loading" style="font-size:12px;opacity:.7"></div>
@@ -131,6 +137,9 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 <div id="end" class="overlay hidden" style="overflow:auto;justify-content:flex-start;padding-top:50px">
   <div class="logo" style="font-size:24px" id="endTitle"></div>
   <div id="endSub" style="font-size:13px"></div>
+  <img id="card" alt="결과 카드">
+  <div id="shareBtns"><button id="saveCard">📥 결과 이미지 저장</button><button id="shareLink">🔗 링크 공유</button></div>
+  <input id="linkBox" readonly hidden>
   <div id="gallery"></div>
   <div id="endBtns"><button class="big" id="retry">다시 찍기</button><button class="big" id="change" style="background:linear-gradient(#7d8cff,#4b5ad9)">장소 변경</button><button class="big" id="dressBtn" style="background:linear-gradient(#9be07a,#4fae3a)">옷 바꾸기</button></div>
 </div>
@@ -143,6 +152,7 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
     <div id="dBtns"><button id="dRand">🎲 랜덤</button><button id="dReset">↺ 기본</button><span id="dCount"></span><button class="big" id="dDone">장소 고르기 →</button></div>
   </div>
 </div>
+<div id="toast"></div>
 <div class="credit">3D by Polyfork (polyfork.dev) CC BY 4.0 · SFX OpenGameArt CC0 · BGM OpenTracks · Galmuri OFL</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module" src="main.js"></script>

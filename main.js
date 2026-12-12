@@ -1,4 +1,5 @@
-// 3. 여자친구 인생샷 찍어주기 — 팀원 시안 반영판 (docs/기획_p3_인생샷.md)
+// 3. 삐끗하면 B컷 (여자친구 인생샷 찍어주기) — 팀원 시안 반영판 (docs/기획_p3_인생샷.md)
+// 플레이 중 조작은 셔터 하나뿐 (팀 결정 C-2·C-4: 줌 삭제)
 // 장소 3곳 · 카메라 앵글 고정 + 셔터 타이밍 · 카메라 앱 HUD · polyfork 3D
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -39,7 +40,6 @@ scene.add(hemi, dir);
 // 고정 프레임 (세로 3:4) — HUD 가 실제로 차지한 영역을 재서, 남는 공간에 가장 크게 맞춘다
 const frame = { x: 0, y: 0, w: 0, h: 0 };
 const region = { x: 0, y: 0, w: 0, h: 0 };   // 프레임이 놓일 수 있는 빈 영역 (모서리 장식 기준)
-let zoom = 1;
 function freeRegion(W, H) {
   const top = $('topbar').getBoundingClientRect(), bot = $('bottom').getBoundingClientRect();
   if (state === 'dress') {   // 꾸미기: 옷 패널 위(가로면 왼쪽)의 빈 곳
@@ -60,13 +60,13 @@ function layout() {
   frame.h = Math.max(160, Math.min(region.h, region.w * 4 / 3));
   frame.w = frame.h * 3 / 4;
   frame.x = region.x + region.w / 2; frame.y = region.y + region.h / 2;
-  // 프레임 높이에 3.3 m(점프 포함 인물)가 들어오도록 카메라 거리를 잡는다. 2x 는 화각을 반으로
+  // 프레임 높이에 3.3 m(점프 포함 인물)가 들어오도록 카메라 거리를 잡는다
   camera.aspect = W / H;
   const baseFov = 40, worldH = 3.3 * H / frame.h;
   const dist = worldH / 2 / Math.tan(baseFov * D2R / 2);
-  camera.fov = 2 * Math.atan(Math.tan(baseFov * D2R / 2) / zoom) / D2R;
+  camera.fov = baseFov;
   camera.position.set(0, 1.55, dist);
-  camera.lookAt(0, zoom === 2 ? 1.75 : 1.45, 0);
+  camera.lookAt(0, 1.45, 0);
   // 프레임이 화면 정중앙이 아니어도 인물이 프레임 가운데 오도록 투영을 민다
   camera.setViewOffset(W, H, W / 2 - frame.x, H / 2 - frame.y, W, H);
   camera.updateProjectionMatrix();
@@ -129,12 +129,7 @@ class Girl {
     this.ground += (want - this.ground) * (1 - Math.exp(-20 * dt));
     this.pivot.position.y = this.hipH + this.ground + this.lift;
   }
-  // 2x(클로즈업)에서는 상반신만으로 구도를 본다
-  screenRect() {
-    if (zoom === 1) return rectOf(this.root, this.bones, 0.18);
-    const up = Object.fromEntries(Object.entries(this.bones).filter(([n]) => /Head|Neck|Spine|Shoulder|Arm|Hand|Hips/.test(n) && !/Thumb|Index|Middle|Ring|Pinky/.test(n)));
-    return rectOf(this.root, up, 0.14);
-  }
+  screenRect() { return rectOf(this.root, this.bones, 0.18); }
   headPoint() { const v = this.bones.Head.getWorldPosition(new THREE.Vector3()); v.y += 0.1; v.project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }
 }
 
@@ -190,7 +185,7 @@ function spawnWalker() {
   const near = Math.random() < 0.38;
   const z = near ? 2.4 + Math.random() * 0.8 : -1.6 - Math.random() * 1.6;
   const dirX = Math.random() < 0.5 ? 1 : -1;
-  const hw = halfWidthAt(z) / zoom + 1.2 + Math.abs(frame.x - innerWidth / 2) / innerWidth * 6;
+  const hw = halfWidthAt(z) + 1.2 + Math.abs(frame.x - innerWidth / 2) / innerWidth * 6;
   model.position.set(-dirX * hw, 0, z); model.rotation.y = dirX * Math.PI / 2;
   const mixer = new THREE.AnimationMixer(model);
   const walk = mixer.clipAction(t.animations.find(a => a.name === 'Walk'));
@@ -257,7 +252,6 @@ function judge() {
   const c = composition(), notes = []; let s = c.s;
   if (c.grade === 'MISS') return { score: 0, notes: ['여친이 없어요…'], react: '어디 찍어?' };
   notes.push(c.third ? '삼분할 +10' : c.grade === 'CUT' ? '잘림' : '구도 OK');
-  if (zoom === 2) notes.push('클로즈업');
   if (!girl.eyes) { s -= 25; notes.push('눈 감음! -25'); }
   const P = POSES[director.pose] || {};
   if (director.pose === mission) {
@@ -306,13 +300,13 @@ function drawUi() {
   ctx.font = '12px Galmuri11, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
   if (Math.floor(performance.now() / 600) % 2) { ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(m + 12, top + 16, 5, 0, 7); ctx.fill(); }
   ctx.fillStyle = '#fff'; ctx.fillText('REC', m + 22, top + 20);
-  ctx.fillText(`FOCAL ${zoom === 2 ? '70' : '35'}mm`, m + 8, bot - 10);
+  ctx.fillText('FOCAL 35mm', m + 8, bot - 10);
   ctx.textAlign = 'right'; ctx.fillText(place.short || place.name, right - 8, bot - 10);
   ctx.strokeRect(right - 40, top + 10, 26, 12); ctx.fillRect(right - 14, top + 13, 3, 6);
   ctx.fillRect(right - 38, top + 12, 22 * (1 - t / TIME), 8);
   // 여친 얼굴 초점 브래킷: 지금 찍으면 좋으면 초록
   if (girl) {
-    const hp = girl.headPoint(), s = 26 * zoom * (frame.h / 600);
+    const hp = girl.headPoint(), s = 26 * (frame.h / 600);
     const good = director.pose === mission && girl.eyes && !live.block;
     ctx.strokeStyle = good ? '#5dff6a' : '#ffffffaa'; ctx.lineWidth = 2;
     corner(hp.x - s, hp.y - s, 1, 1, 9); corner(hp.x + s, hp.y - s, -1, 1, 9); corner(hp.x - s, hp.y + s, 1, -1, 9); corner(hp.x + s, hp.y + s, -1, -1, 9);
@@ -371,6 +365,65 @@ function end() {
   });
   $('end').classList.remove('hidden');
   sfx.play('clear');
+  lastResult = { best: shots[best], total, shots: [...shots] };
+  $('card').src = ''; makeCard(lastResult).then(url => { $('card').src = url; });
+}
+
+// ---------- 결과 카드 (C-5): 이미지로 저장 + 링크 공유 ----------
+let lastResult = null;
+const loadImg = src => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+async function makeCard({ best, total, shots: list }) {
+  await document.fonts.ready;
+  const W = 720, H = 1180, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#1b2250'); bg.addColorStop(1, '#0b0e1e'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.textAlign = 'center'; g.fillStyle = '#ff9ec4'; g.font = '44px Galmuri14, Galmuri11, sans-serif'; g.fillText('📸 삐끗하면 B컷', W / 2, 70);
+  g.fillStyle = '#fff'; g.font = '22px Galmuri11, sans-serif'; g.fillText(place.name, W / 2, 108);
+  // 베스트 컷 (폴라로이드)
+  const pw = 480, ph = 640, px = (W - pw) / 2, py = 136;
+  g.fillStyle = '#fffaf0'; g.fillRect(px - 16, py - 16, pw + 32, ph + 96);
+  const img = best && await loadImg(best.img);
+  if (img) g.drawImage(img, px, py, pw, ph); else { g.fillStyle = '#333'; g.fillRect(px, py, pw, ph); g.fillStyle = '#fff'; g.fillText('한 장도 못 찍었다…', W / 2, py + ph / 2); }
+  g.fillStyle = '#2a2a3a'; g.font = '30px Galmuri11, sans-serif';
+  g.fillText(best ? `베스트 컷 ${best.score}점 · ${best.react}` : 'B컷만 남았다…', W / 2, py + ph + 52);
+  // 나머지 컷
+  const others = list.filter(x => x !== best).slice(0, 4), tw = 96, th = 128, gap = 14, ox = (W - (others.length * (tw + gap) - gap)) / 2;
+  for (let i = 0; i < others.length; i++) {
+    const im = await loadImg(others[i].img); const x = ox + i * (tw + gap), y = py + ph + 104;
+    g.fillStyle = '#fffaf0'; g.fillRect(x - 4, y - 4, tw + 8, th + 30);
+    if (im) g.drawImage(im, x, y, tw, th);
+    g.fillStyle = '#2a2a3a'; g.font = '16px Galmuri11, sans-serif'; g.fillText(others[i].score + '점', x + tw / 2, y + th + 20);
+  }
+  g.fillStyle = '#ffe07a'; g.font = '26px Galmuri11, sans-serif'; g.fillText(`합계 ${total}점 · ${list.length}/${FILM}장`, W / 2, H - 64);
+  g.fillStyle = '#ffffff88'; g.font = '16px Galmuri11, sans-serif'; g.fillText(location.host + location.pathname, W / 2, H - 30);
+  return c.toDataURL('image/png');
+}
+function shareUrl() {
+  const u = new URL(location.href); u.search = '';
+  if (lastResult?.best) { u.searchParams.set('s', lastResult.best.score); u.searchParams.set('p', place.id); }
+  return u.href;
+}
+$('saveCard').onclick = () => {
+  if (!$('card').src) return;
+  const a = document.createElement('a'); a.href = $('card').src; a.download = `B컷_${place.id}_${lastResult?.best?.score ?? 0}점.png`; a.click();
+  sfx.play('click');
+};
+$('shareLink').onclick = async () => {
+  sfx.play('click');
+  const url = shareUrl(), text = lastResult?.best ? `삐끗하면 B컷 — ${place.name}에서 ${lastResult.best.score}점! 너도 찍어 봐 📸` : '삐끗하면 B컷 📸';
+  try {
+    const blob = await (await fetch($('card').src)).blob(), file = new File([blob], 'B컷.png', { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text, url }); return; }
+    if (navigator.share) { await navigator.share({ title: '삐끗하면 B컷', text, url }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(`${text}\n${url}`); toast('링크를 복사했어요!'); }
+  catch { const b = $('linkBox'); b.value = url; b.hidden = false; b.select(); toast('링크를 길게 눌러 복사하세요'); }
+};
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 1800); }
+// 공유 링크로 들어오면 친구 기록을 보여 준다
+{
+  const fs = +params.get('s'), fp = PLACES.find(p => p.id === params.get('p'));
+  if (fs > 0 && fs <= 100 && fp) { $('friend').textContent = `친구가 ${fp.short || fp.name}에서 ${fs}점을 찍었어요! 이길 수 있을까?`; $('friend').hidden = false; placeIdx = PLACES.indexOf(fp); }
 }
 function saveBest(v) { const k = `p3-best-${place.id}`, b = Math.max(v, +(localStorage.getItem(k) || 0)); localStorage.setItem(k, b); return b; }
 
@@ -439,9 +492,7 @@ addEventListener('pointerup', () => { dragX = null; });
 
 // ---------- 입력 ----------
 $('shutter').addEventListener('pointerdown', e => { e.preventDefault(); shoot(); });
-addEventListener('keydown', e => { if (e.key === ' ') { e.preventDefault(); shoot(); } if (e.key === 'z') setZoom(zoom === 1 ? 2 : 1); });
-function setZoom(z) { zoom = z; layout(); [...$('zoom').children].forEach(b => b.classList.toggle('on', +b.dataset.z === z)); sfx.play('click'); }
-$('zoom').addEventListener('click', e => { const z = +e.target.dataset?.z; if (z) setZoom(z); });
+addEventListener('keydown', e => { if (e.key === ' ') { e.preventDefault(); shoot(); } });
 $('startBtn').onclick = () => { sfx.unlock(); sfx.play('click'); showDress(); };
 $('dressBtn').onclick = () => { sfx.play('click'); showDress(); };
 $('goBtn').onclick = () => { sfx.play('click'); setPlace(placeIdx); begin(); };
@@ -495,7 +546,7 @@ function loop() {
   try { await girl.ward.apply(JSON.parse(localStorage.getItem(OUTFIT_KEY)) || await defaultOutfit()); }
   catch { await girl.ward.apply(await defaultOutfit()); }
   makeThumbs();
-  setPlace(0);
+  setPlace(placeIdx);   // 공유 링크로 들어오면 친구가 찍은 장소부터
   if (params.has("debug")) window.__dbg = { scene, camera, built, THREE, girl };
   walkerTemplates = await Promise.all(WALKER_IDS.map(load));
   sfx.preload(['shutter', 'click', 'select', 'clear']);
