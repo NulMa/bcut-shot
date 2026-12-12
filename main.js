@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { POSES, CROUCH, MISSION_POOL, TIER_SCORE } from './poses.js';
 import { PLACES, buildPlace } from './stages.js';
-import { sfx } from '../shared/audio.js';
+import { sfx, mountSoundPanel } from '../shared/audio.js';
 
 const params = new URLSearchParams(location.search);
 const LAB = params.has('lab');
@@ -316,7 +316,7 @@ function drawUi() {
   if (Math.floor(performance.now() / 600) % 2) { ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(m + 12, top + 16, 5, 0, 7); ctx.fill(); }
   ctx.fillStyle = '#fff'; ctx.fillText('REC', m + 22, top + 20);
   ctx.fillText(`FOCAL ${zoom === 2 ? '70' : '35'}mm`, m + 8, bot - 10);
-  ctx.textAlign = 'right'; ctx.fillText(place.name, right - 8, bot - 10);
+  ctx.textAlign = 'right'; ctx.fillText(place.short || place.name, right - 8, bot - 10);
   ctx.strokeRect(right - 40, top + 10, 26, 12); ctx.fillRect(right - 14, top + 13, 3, 6);
   ctx.fillRect(right - 38, top + 12, 22 * (1 - t / TIME), 8);
   // 여친 얼굴 초점 브래킷: 지금 찍으면 좋으면 초록
@@ -363,7 +363,7 @@ function begin() {
   for (const id of ['title', 'pick', 'end']) $(id).classList.add('hidden');
   $('hud').classList.remove('hidden');
   layout();
-  sfx.bgm('bgm_xmas');
+  sfx.bgm('bgm_xmas_street');
 }
 function end() {
   state = 'end';
@@ -404,8 +404,7 @@ $('startBtn').onclick = () => { sfx.unlock(); sfx.play('click'); showPick(); };
 $('goBtn').onclick = () => { sfx.play('click'); setPlace(placeIdx); begin(); };
 $('retry').onclick = () => begin();
 $('change').onclick = () => showPick();
-$('mute').textContent = sfx.muted ? '🔇' : '🔊';
-$('mute').onclick = () => { $('mute').textContent = sfx.toggleMute() ? '🔇' : '🔊'; };
+mountSoundPanel($('mute'));
 
 // ---------- 루프 ----------
 const clock = new THREE.Clock();

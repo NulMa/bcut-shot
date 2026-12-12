@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 
 export const PLACES = [
-  { id: 'market', name: '크리스마스 마켓', lv: '★☆☆ 행인 적음', ref: '야외 마켓 · 회전목마 · 대형 트리',
+  { id: 'market', name: '더 현다이 크리스마스 마켓', short: '현다이 마켓', lv: '★☆☆ 행인 적음', ref: '야외 마켓 · 회전목마 · 대형 트리',
     spawn: [1.5, 3.2], speed: 1.0, hlName: '트리 조명 반짝', bg: 0x0d1430 },
-  { id: 'library', name: '별빛 도서관', lv: '★★☆ 행인 보통', ref: '거대한 책장 · 천장의 별',
+  { id: 'library', name: '코엑쑤 별마딩 도서관', short: '별마딩 도서관', lv: '★★☆ 행인 보통', ref: '거대한 책장 · 천장의 별',
     spawn: [1.0, 2.3], speed: 1.15, hlName: '별이 반짝', bg: 0x24160e },
-  { id: 'facade', name: '백화점 미디어파사드', lv: '★★★ 행인 많음', ref: '건물 전광판 불꽃놀이',
+  { id: 'facade', name: '신셰계 미디어파사드', short: '신셰계 파사드', lv: '★★★ 행인 많음', ref: '건물 전광판 불꽃놀이',
     spawn: [0.65, 1.6], speed: 1.35, hlName: '불꽃 팡!', bg: 0x070a1a },
 ];
 
