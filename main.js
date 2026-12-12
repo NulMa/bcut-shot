@@ -7,7 +7,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { POSES, CROUCH, MISSION_POOL, TIER_SCORE } from './poses.js';
 import { PLACES, buildPlace } from './stages.js';
 import { sfx, mountSoundPanel } from '../shared/audio.js';
-import { TABS, EXTRAS, Wardrobe, catalog, thumbUrl, defaultOutfit, randomOutfit } from './outfit.js';
+import { TABS, EXTRAS, SKINS, SHAPES, FOCUS, Wardrobe, catalog, thumbUrl, defaultOutfit, randomOutfit } from './outfit.js';
 
 const params = new URLSearchParams(location.search);
 const LAB = params.has('lab');
@@ -44,7 +44,7 @@ function freeRegion(W, H) {
   const top = $('topbar').getBoundingClientRect(), bot = $('bottom').getBoundingClientRect();
   if (state === 'dress') {   // 꾸미기: 옷 패널 위(가로면 왼쪽)의 빈 곳
     const p = $('dPanel').getBoundingClientRect();
-    return p.left > 10 ? { x: 8, y: 44, w: p.left - 16, h: H - 52 } : { x: 8, y: 44, w: W - 16, h: p.top - 50 };
+    return p.left > 10 ? { x: 8, y: 84, w: p.left - 16, h: H - 92 } : { x: 8, y: 84, w: W - 16, h: p.top - 90 };
   }
   if (!top.height) return { x: 8, y: 150, w: W - 16, h: H - 300 };     // HUD 숨김(로딩·썸네일) 시 기본값
   if (W > H && bot.left > W / 2) return { x: top.right + 8, y: 8, w: bot.left - top.right - 16, h: H - 16 };   // 가로: 좌·우 기둥 사이
@@ -65,8 +65,10 @@ function layout() {
   const baseFov = 40, worldH = 3.3 * H / frame.h;
   const dist = worldH / 2 / Math.tan(baseFov * D2R / 2);
   camera.fov = baseFov;
-  camera.position.set(0, 1.55, dist);
-  camera.lookAt(0, 1.45, 0);
+  if (state === 'dress') dressCam(1, worldH / 3.3); else {
+    camera.position.set(0, 1.55, dist);
+    camera.lookAt(0, 1.45, 0);
+  }
   // 프레임이 화면 정중앙이 아니어도 인물이 프레임 가운데 오도록 투영을 민다
   camera.setViewOffset(W, H, W / 2 - frame.x, H / 2 - frame.y, W, H);
   camera.updateProjectionMatrix();
@@ -74,6 +76,19 @@ function layout() {
 addEventListener('resize', layout);
 addEventListener('orientationchange', () => setTimeout(layout, 200));
 visualViewport?.addEventListener('resize', layout);
+
+// 꾸미기 카메라: 탭마다 정한 부위를 프레임 가운데로, 그 부위 크기에 맞춰 확대 (k: 따라붙는 정도)
+const dCam = { y: 1.0, h: 2.0, ready: false };
+let dZoom = true;
+function dressCam(k, scale = dCam.scale) {
+  dCam.scale = scale;
+  const [bone, up, h] = dZoom ? FOCUS[dTab] : FOCUS.body;
+  const b = girl?.bones[bone]; if (!b) return;
+  const y = b.getWorldPosition(new THREE.Vector3()).y + up;
+  if (!dCam.ready || k >= 1) { dCam.y = y; dCam.h = h; dCam.ready = true; } else { dCam.y += (y - dCam.y) * k; dCam.h += (h - dCam.h) * k; }
+  const dist = dCam.h * scale / 2 / Math.tan(camera.fov * D2R / 2);
+  camera.position.set(0, dCam.y + dCam.h * 0.05, dist); camera.lookAt(0, dCam.y, 0);
+}
 
 // ---------- 로딩 ----------
 const loader = new GLTFLoader();
@@ -120,7 +135,7 @@ class Girl {
     this.pivot.rotation.z = this.flip; this.root.rotation.y = this.yaw;
     this.blinkT -= dt;
     if (this.blinkT <= 0) { this.eyes = !this.eyes; this.blinkT = this.eyes ? 1.2 + Math.random() * 2.5 : 0.2; }
-    for (const n of ['Face_EyeL', 'Face_EyeR']) if (this.bones[n]) this.bones[n].scale.y = this.eyes ? 1 : 0.1;
+    for (const n of ['Face_EyeL', 'Face_EyeR']) if (this.bones[n]) this.bones[n].scale.y = (this.eyes ? 1 : 0.1) * (this.ward?.shape.eye || 1);
     this.pivot.position.y = this.hipH + this.ground + this.lift;
     this.root.updateMatrixWorld(true);
     let minY = Infinity; const v = new THREE.Vector3();
@@ -442,7 +457,8 @@ function showPick() {
 
 // ---------- 여친 꾸미기 ----------
 const OUTFIT_KEY = 'p3-outfit';
-let dTab = 'hat';
+let dTab = 'body';
+const DTABS = [{ id: 'body', name: '몸', icon: '🧍' }, ...TABS];
 function saveOutfit() { localStorage.setItem(OUTFIT_KEY, JSON.stringify(girl.ward.snapshot())); }
 async function showDress() {
   for (const id of ['title', 'pick', 'end']) $(id).classList.add('hidden');
@@ -451,9 +467,11 @@ async function showDress() {
   renderTabs(); await renderGrid(); layout();
 }
 function renderTabs() {
-  $('dTabs').innerHTML = TABS.map(t => `<button data-t="${t.id}" class="${t.id === dTab ? 'on' : ''}">${t.icon}<span>${t.name}</span></button>`).join('');
+  $('dTabs').innerHTML = DTABS.map(t => `<button data-t="${t.id}" class="${t.id === dTab ? 'on' : ''}">${t.icon}<span>${t.name}</span></button>`).join('');
 }
 async function renderGrid() {
+  if (dTab === 'body') return renderBody();
+  $('dGrid').classList.remove('bodyTab');
   const idx = await catalog(), list = idx.tabs[dTab], rows = Math.ceil(list.length / idx.cols), cur = girl.ward.worn[dTab]?.id || null;
   const cell = (id, inner, style = '', title = '') => `<button class="it${id === cur ? ' sel' : ''}" data-id="${id ?? ''}" style="${style}" title="${title}">${inner}</button>`;
   const html = [cell(null, '<span class="none">✕<br>없음</span>')];
@@ -466,14 +484,33 @@ async function renderGrid() {
   $('dCount').textContent = `${list.length + (EXTRAS[dTab] || []).length}종`;
   renderColors();
 }
+// 몸 탭: 피부색 예시 + 체형·이목구비 막대
+function renderBody() {
+  const w = girl.ward, sh = w.shape;
+  $('dGrid').classList.add('bodyTab');
+  $('dGrid').innerHTML = '<div class="skins"><span class="lbl">피부색</span>' + SKINS.map(c => `<button class="skin" data-skin="${c}" style="background:${c}"></button>`).join('') + '</div>' +
+    SHAPES.map(s => `<label class="shape"><span>${s.name}</span><input type="range" data-shape="${s.id}" min="${s.min}" max="${s.max}" step="${(s.max - s.min) / 40}" value="${sh[s.id]}"></label>`).join('') +
+    '<button id="shapeReset">체형 원래대로</button>';
+  $('dCount').textContent = '';
+  renderColors();
+}
+$('dGrid').addEventListener('input', e => {
+  const id = e.target.dataset.shape; if (!id) return;
+  girl.ward.setShape(id, +e.target.value); saveOutfit();
+});
 function renderColors() {
   const w = girl.ward.worn[dTab], pal = girl.ward.palette(dTab);
+  const names = dTab === 'body' ? ['피부', '부위 2', '부위 3', '부위 4', '부위 5', '부위 6'] : null;
   $('dColors').innerHTML = !w?.id ? '<span class="lbl">입은 게 없어요</span>' : !pal.length ? '<span class="lbl">불러오는 중…</span>' :
-    '<span class="lbl">부위별 색</span>' + pal.map((k, i) => `<label class="sw" title="부위 ${i + 1}"><input type="color" data-k="${i}" value="${w.colors[i] || k}"></label>`).join('') +
+    '<span class="lbl">부위별 색</span>' + pal.map((k, i) => `<label class="sw" title="${names ? names[i] : '부위 ' + (i + 1)}"><input type="color" data-k="${i}" value="${w.colors[i] || k}"></label>`).join('') +
     '<button id="dColReset">원래 색</button>';
 }
 $('dTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sfx.play('click'); dTab = b.dataset.t; renderTabs(); renderGrid(); });
 $('dGrid').addEventListener('click', async e => {
+  if (e.target.dataset.skin) {   // 피부색 = 몸의 가장 넓은 색(0번)
+    sfx.play('select'); girl.ward.recolor('body', '0', e.target.dataset.skin); saveOutfit(); renderColors(); return;
+  }
+  if (e.target.id === 'shapeReset') { sfx.play('click'); for (const s of SHAPES) girl.ward.setShape(s.id, s.def); saveOutfit(); renderBody(); return; }
   const b = e.target.closest('.it'); if (!b) return; sfx.play('select');
   [...$('dGrid').children].forEach(c => c.classList.toggle('sel', c === b));
   const tab = dTab; await girl.ward.wear(tab, b.dataset.id || null); saveOutfit();
@@ -483,6 +520,7 @@ $('dColors').addEventListener('input', e => { if (e.target.dataset.k) { girl.war
 $('dColors').addEventListener('click', async e => { if (e.target.id === 'dColReset') { await girl.ward.resetColors(dTab); saveOutfit(); renderColors(); } });
 $('dRand').onclick = async () => { sfx.play('click'); await girl.ward.apply(await randomOutfit()); saveOutfit(); renderGrid(); };
 $('dReset').onclick = async () => { sfx.play('click'); await girl.ward.apply(await defaultOutfit()); saveOutfit(); renderGrid(); };
+$('dZoom').onclick = () => { dZoom = !dZoom; $('dZoom').textContent = dZoom ? '🔍 부위 확대 켬' : '🔍 전신 보기'; sfx.play('click'); };
 $('dDone').onclick = () => { sfx.play('click'); $('dress').classList.add('hidden'); girl.yawT = 0; showPick(); };
 // 드래그로 돌려 보기
 let dragX = null;
@@ -511,7 +549,7 @@ function loop() {
     if (spawnT <= 0) { spawnWalker(); spawnT = place.spawn[0] + Math.random() * (place.spawn[1] - place.spawn[0]); }
     hud();
   }
-  if (state === 'dress') girl.update(dt);
+  if (state === 'dress') { girl.update(dt); dressCam(1 - Math.exp(-6 * dt)); camera.updateProjectionMatrix(); }
   else if (director) director.update(dt, state === 'play' ? mission : null);
   updateWalkers(dt);
   if (stage && stage.update(now, dt) && state === 'play') sfx.play('select', { vol: 0.5, rate: 1.4 });

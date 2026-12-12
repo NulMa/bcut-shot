@@ -86,6 +86,13 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 #dBtns{display:flex;gap:6px;padding:6px 8px 8px;align-items:center;flex:none}
 #dBtns>button:not(.big){font-size:13px;padding:8px 10px;border-radius:10px;background:#1b2246;border:2px solid #3a4580;color:#fff}
 #dBtns .big{margin-left:auto;font-size:15px;padding:9px 16px}
+#dZoom{pointer-events:auto;margin-top:4px;font-size:11px;padding:3px 9px;border-radius:12px;background:#0008;border:1px solid #fff5;color:#fff}
+#dGrid.bodyTab{display:flex;flex-direction:column;gap:6px;font-size:12px}
+#dGrid .skins{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#dGrid .skin{width:30px;height:30px;border-radius:50%;border:2px solid #fff8;padding:0}
+#dGrid .shape{display:grid;grid-template-columns:72px 1fr;align-items:center;gap:6px}
+#dGrid .shape input{width:100%}
+#dGrid #shapeReset{align-self:flex-start;font-size:11px;padding:4px 10px;border-radius:6px;background:#1b2246;border:1px solid #3a4580;color:#fff}
 #dCount{font-size:11px;opacity:.6}
 @media (orientation:landscape) and (max-height:560px){
   #dPanel{left:auto;top:0;width:min(56vw,460px);height:auto;border-radius:14px 0 0 14px}
@@ -144,7 +151,7 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
   <div id="endBtns"><button class="big" id="retry">다시 찍기</button><button class="big" id="change" style="background:linear-gradient(#7d8cff,#4b5ad9)">장소 변경</button><button class="big" id="dressBtn" style="background:linear-gradient(#9be07a,#4fae3a)">옷 바꾸기</button></div>
 </div>
 <div id="dress" class="hidden">
-  <div id="dTop"><div class="logo">👗 여친 꾸미기</div><small>화면을 끌어서 돌려 보기</small></div>
+  <div id="dTop"><div class="logo">👗 여친 꾸미기</div><small>화면을 끌어서 돌려 보기</small><br><button id="dZoom">🔍 부위 확대 켬</button></div>
   <div id="dPanel" class="panel">
     <div id="dTabs"></div>
     <div id="dGrid"></div>
