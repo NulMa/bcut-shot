@@ -20,11 +20,13 @@ function glowTex() {
 }
 const GLOW = glowTex();
 
-function bulbs(points, colors, size) {
+// glow: 밝기 배수 (1 넘으면 HDR → 블룸으로 번진다)
+function bulbs(points, colors, size, glow = 3) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors.flat(), 3));
   const mat = new THREE.PointsMaterial({ size, map: GLOW, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+  mat.color.setScalar(glow);
   return new THREE.Points(geo, mat);
 }
 const PALETTE = [[1, 0.85, 0.4], [1, 0.35, 0.35], [0.4, 0.8, 1], [0.6, 1, 0.5], [1, 0.6, 0.9]];
@@ -33,12 +35,12 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 function sky(group, n, spread) {
   const p = [], c = [];
   for (let i = 0; i < n; i++) { p.push([(Math.random() - 0.5) * spread, 8 + Math.random() * 30, -40 - Math.random() * 20]); c.push([0.8, 0.85, 1]); }
-  group.add(bulbs(p, c, 0.5));
+  group.add(bulbs(p, c, 0.5, 1.6));
 }
 function snow(group) {
   const p = [], c = [];
   for (let i = 0; i < 400; i++) { p.push([(Math.random() - 0.5) * 30, Math.random() * 12, -12 + Math.random() * 18]); c.push([0.9, 0.95, 1]); }
-  const pts = bulbs(p, c, 0.12);
+  const pts = bulbs(p, c, 0.12, 1.1);
   pts.userData.snow = true;
   group.add(pts);
   return pts;
@@ -119,10 +121,10 @@ export function buildPlace(id, put) {
       group.add(s); stars.push(s);
     }
     const sp = stars.map(s => s.position.toArray()), sc = stars.map(() => [1, 0.85, 0.5]);
-    const halo = bulbs(sp, sc, 1.6); group.add(halo);
+    const halo = bulbs(sp, sc, 1.6, 1.4); group.add(halo);
     const pl = new THREE.PointLight(0xffb060, 40, 18); pl.position.set(0, 6, -3); group.add(pl);
     update = (t, k) => {
-      for (const s of stars) { s.rotation.y = t * 0.6 + s.userData.ph; s.material.color.setRGB(1, 0.8 + 0.2 * k, 0.3 + 0.7 * k); }
+      for (const s of stars) { s.rotation.y = t * 0.6 + s.userData.ph; s.material.color.setRGB(1, 0.8 + 0.2 * k, 0.3 + 0.7 * k).multiplyScalar(2.2 + 1.5 * k); }
       halo.material.size = 1.2 + 2.2 * k; halo.material.opacity = 0.4 + 0.6 * k;
       pl.intensity = 40 + 50 * k;
     };
@@ -136,7 +138,7 @@ export function buildPlace(id, put) {
     // 전광판: 캔버스에 불꽃을 그린다 (건물 정면 z = -20 + 12.75/2)
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 320;
     const cx = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(12, 6.6), new THREE.MeshBasicMaterial({ map: tex }));
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(12, 6.6), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(2, 2, 2) }));   // 전광판은 밝게 → 빛 번짐
     screen.position.set(0, 4.9, -17 + 7.3); group.add(screen);   // 프레임 안에 들어오는 높이
     for (const x of [-7, 7]) for (const z of [-3.2]) P('garland-lamp-post-af02f0', x, z);
     for (const x of [-5, -2.6, 2.6, 5]) P('front-yard-fir-tree-0a278d', x, -4.6);

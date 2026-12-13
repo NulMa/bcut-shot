@@ -156,7 +156,7 @@ export class ProPost {
           }
           vec3 c = acc / 20.0 * gain * wb;
           c += (rnd(vUv * res) - 0.5) * noise * (0.6 + 0.4 * rnd(vUv * res + 7.0));
-          gl_FragColor = linearToOutputTexel(vec4(max(c, 0.0), 1.0));
+          gl_FragColor = linearToOutputTexel(vec4(toneMapping(max(c, 0.0)), 1.0));
         }`,
       depthTest: false, depthWrite: false,
     });
@@ -167,7 +167,7 @@ export class ProPost {
     const s = this.r.getDrawingBufferSize(new THREE.Vector2());
     if (this.rt && this.rt.width === s.x && this.rt.height === s.y) return;
     this.rt?.dispose();
-    this.rt = new THREE.WebGLRenderTarget(s.x, s.y, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(s.x, s.y) });
+    this.rt = new THREE.WebGLRenderTarget(s.x, s.y, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(s.x, s.y) });
     this.mat.uniforms.res.value.copy(s);
   }
   render(scene, camera, fx, subjD, pr) {

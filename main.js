@@ -9,6 +9,8 @@ import { PLACES, buildPlace } from './stages.js';
 import { sfx, mountSoundPanel } from '../shared/audio.js';
 import { TABS, EXTRAS, SKINS, SHAPES, FOCUS, Wardrobe, catalog, thumbUrl, defaultOutfit, randomOutfit } from './outfit.js';
 import * as PRO from './pro.js';
+import { Look, FILTERS } from './look.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const params = new URLSearchParams(location.search);
 const LAB = params.has('lab');
@@ -29,20 +31,46 @@ function rectIn(el) {
 }
 
 // ---------- 렌더러 / 씬 ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+// 화면 보정: 장면은 HDR 로 그리고 look.js 가 마지막에 톤 매핑·블룸·필터를 입힌다 (계단 방지는 장면 RT 의 MSAA)
+const LOW = matchMedia('(pointer:coarse)').matches;   // 휴대폰: 틈새 그늘 끄고 MSAA 2배
+const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio));
 renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.NeutralToneMapping;   // 로우폴리 원색을 덜 바래게 (ACES 는 색이 빠진다)
+renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const look = new Look(renderer, { ao: !LOW, samples: LOW ? 2 : 4 });
+look.filter = FILTERS.find(f => f.id === localStorage.getItem('p3-filter')) || FILTERS[0];
 renderer.domElement.id = 'gl';
 phone.prepend(renderer.domElement);
 const ui = $('c'), ctx = ui.getContext('2d');
 
 const scene = new THREE.Scene();
+{ // 환경광: 실내 환경 맵을 한 번만 구워 은은한 반사·그늘 쪽 빛으로
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
+  scene.environmentIntensity = 0.45;
+}
+// 하늘: 단색 대신 위는 어둡고 지평선 쪽이 밝은 그라데이션 (지평선 색 = 안개 색)
+const skyCache = {};
+function setSky(hex) {
+  const c = new THREE.Color(hex);
+  if (!skyCache[hex]) {
+    const cv = document.createElement('canvas'); cv.width = 4; cv.height = 256;
+    const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+    const top = c.clone().lerp(new THREE.Color(0x070a1c), 0.55), hor = c.clone().lerp(new THREE.Color(0xffffff), 0.12);
+    gr.addColorStop(0, '#' + top.getHexString()); gr.addColorStop(0.62, '#' + c.getHexString()); gr.addColorStop(0.8, '#' + hor.getHexString()); gr.addColorStop(1, '#' + c.getHexString());
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; skyCache[hex] = t;
+  }
+  scene.background = skyCache[hex]; scene.fog.color.copy(c).lerp(new THREE.Color(0xffffff), 0.06);
+}
 scene.fog = new THREE.Fog(0x0d1430, 25, 70);
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 300);
 const hemi = new THREE.HemisphereLight(0x9fb4ff, 0x4a3a30, 1.4);
 const dir = new THREE.DirectionalLight(0xfff0dd, 1.6);
-dir.position.set(4, 8, 6); dir.castShadow = true; dir.shadow.mapSize.set(1024, 1024);
+dir.position.set(4, 8, 6); dir.castShadow = true; dir.shadow.mapSize.setScalar(LOW ? 1024 : 2048); dir.shadow.bias = -0.0004; dir.shadow.normalBias = 0.02; dir.shadow.radius = 3;
 Object.assign(dir.shadow.camera, { left: -10, right: 10, top: 8, bottom: -4 });
 scene.add(hemi, dir);
 const LIGHT0 = { hemiC: hemi.color.clone(), hemiG: hemi.groundColor.clone(), dirI: dir.intensity, dirP: dir.position.clone() };   // 전문가 모드에서 바꾼 조명을 되돌릴 값
@@ -371,8 +399,8 @@ function setPlace(i) {
   placeIdx = i; place = PLACES[i];
   for (const [id, b] of Object.entries(built)) b.group.visible = id === place.id;
   stage = built[place.id];
-  scene.background = new THREE.Color(place.bg); scene.fog.color.set(place.bg);
-  hemi.intensity = place.id === 'library' ? 1.6 : 1.2;
+  setSky(place.bg);
+  hemi.intensity = place.id === 'library' ? 1.4 : 1.05;
 }
 function begin() {
   if (mode === 'pro') return beginPro();
@@ -462,6 +490,15 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add
 }
 function saveBest(v) { const k = `p3-best-${place.id}`, b = Math.max(v, +(localStorage.getItem(k) || 0)); localStorage.setItem(k, b); return b; }
 
+function renderFilters() {
+  $('filters').innerHTML = FILTERS.map(f => `<button data-f="${f.id}" class="${f === look.filter ? 'sel' : ''}">${f.icon}<span>${f.name}</span></button>`).join('');
+}
+$('filters').addEventListener('click', e => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  sfx.play('select'); look.filter = FILTERS.find(f => f.id === b.dataset.f); localStorage.setItem('p3-filter', look.filter.id); renderFilters();
+  const st = state; state = 'thumbs'; layout(); makeThumbs(); state = st;   // 장소 미리 보기에도 필터 반영
+  [...$('places').children].forEach((c, i) => c.querySelector('img').src = built[PLACES[i].id].thumb);
+});
 function showPick() {
   const st = state; state = 'thumbs'; layout(); makeThumbs(); state = st;
   $('places').innerHTML = '';
@@ -471,6 +508,7 @@ function showPick() {
     b.onclick = () => { sfx.play('select'); placeIdx = i; [...$('places').children].forEach((c, j) => c.classList.toggle('sel', j === i)); };
     $('places').appendChild(b);
   });
+  renderFilters();
   for (const id of ['title', 'end']) $(id).classList.add('hidden');
   $('pick').classList.remove('hidden');
 }
@@ -582,7 +620,7 @@ function applyScene() {
   setPlace(sc.placeIdx);
   const indoor = sc.weather === 'in', T = sc.time;
   const bg = indoor || T === 'night' ? place.bg : T === 'sunset' ? (sc.weather === 'clear' ? 0xe8956a : 0xa08a90) : { clear: 0x8fc0ff, cloudy: 0xaeb8c6, snow: 0xc3ccd8 }[sc.weather];
-  scene.background = new THREE.Color(bg); scene.fog.color.set(bg);
+  setSky(bg);
   hemi.color.set(0xffffff); hemi.groundColor.set(0x6a5a50);   // 조명 색은 후처리(색온도)에서 입힌다
   hemi.intensity = indoor ? (T === 'day' ? 2.0 : 1.5) : T === 'day' ? 2.1 : T === 'sunset' ? 1.3 : 1.0;
   dir.intensity = indoor ? 0.6 : T === 'night' ? 0.35 : sc.weather === 'clear' ? (sc.backlit ? 1.4 : 2.4) : 0.9;
@@ -667,9 +705,22 @@ $('retry').onclick = () => begin();
 $('change').onclick = () => showPick();
 mountSoundPanel($('mute'));
 
+// 인물 사진 배경 흐림의 초점: 카메라에서 여자친구 머리까지 거리
+const _hp = new THREE.Vector3();
+function focusDist() { const h = girl?.bones.Head; return h ? h.getWorldPosition(_hp).distanceTo(camera.position) : 6; }
+
 // ---------- 루프 ----------
 const clock = new THREE.Clock();
+// ?fps: 휴대폰에서 프레임 측정용 (초당 프레임 · 가장 느린 프레임 ms)
+const fpsEl = params.has('fps') ? Object.assign(document.createElement('div'), { style: 'position:fixed;left:4px;bottom:4px;z-index:99;font:11px monospace;color:#0f0;background:#000a;padding:2px 4px;pointer-events:none' }) : null;
+if (fpsEl) phone.appendChild(fpsEl);
+const fpsS = { n: 0, t: performance.now(), last: performance.now(), worst: 0 };
+function fpsTick() {
+  const now = performance.now(); fpsS.worst = Math.max(fpsS.worst, now - fpsS.last); fpsS.last = now; fpsS.n++;
+  if (now - fpsS.t >= 1000) { fpsEl.textContent = `${Math.round(fpsS.n * 1000 / (now - fpsS.t))} fps · 최악 ${fpsS.worst.toFixed(0)}ms · ${LOW ? '폰' : 'PC'} ${renderer.getPixelRatio()}x`; fpsS.n = 0; fpsS.t = now; fpsS.worst = 0; }
+}
 function loop() {
+  if (fpsEl) fpsTick();
   const dt = Math.min(0.05, clock.getDelta()), now = clock.elapsedTime;
   if (state === 'play' && mode === 'pro') proHud();
   else if (state === 'play') {
@@ -685,7 +736,7 @@ function loop() {
   if (stage && stage.update(now, dt) && state === 'play' && mode === 'normal') sfx.play('select', { vol: 0.5, rate: 1.4 });
   reactT -= dt;
   if (proView()) { proCam(innerWidth, innerHeight); post.render(scene, camera, proFx(), sc.dist, renderer.getPixelRatio()); }
-  else renderer.render(scene, camera);
+  else look.render(scene, camera, frame, renderer.getPixelRatio(), focusDist());
   if (pendingShot && mode === 'pro') { pendingShot = false; proShot(); }
   else if (pendingShot) {
     pendingShot = false; film--;
@@ -717,7 +768,7 @@ function loop() {
   catch { await girl.ward.apply(await defaultOutfit()); }
   makeThumbs();
   setPlace(placeIdx);   // 공유 링크로 들어오면 친구가 찍은 장소부터
-  if (params.has("debug")) window.__dbg = { scene, camera, built, THREE, girl, PRO, pro: () => ({ sc, ps }), proHud: () => proHud() };
+  if (params.has("debug")) window.__dbg = { scene, camera, built, THREE, girl, look, renderer, PRO, pro: () => ({ sc, ps }), proHud: () => proHud() };
   walkerTemplates = await Promise.all(WALKER_IDS.map(load));
   sfx.preload(['shutter', 'click', 'select', 'clear']);
   $('loading').textContent = ''; $('startBtn').disabled = false; $('proBtn').disabled = false;
@@ -730,7 +781,7 @@ function makeThumbs() {
   for (let i = 0; i < PLACES.length; i++) {
     setPlace(i); built[PLACES[i].id].update(0, 0.016);
     girl.setPose(POSES.v.bones, POSES.v); for (let k = 0; k < 40; k++) girl.update(0.05);
-    renderer.render(scene, camera);
+    look.render(scene, camera, frame, renderer.getPixelRatio(), focusDist());
     const c = document.createElement('canvas'), pr = renderer.getPixelRatio(); c.width = 180; c.height = 240;
     c.getContext('2d').drawImage(renderer.domElement, (frame.x - frame.w / 2) * pr, (frame.y - frame.h / 2) * pr, frame.w * pr, frame.h * pr, 0, 0, 180, 240);
     built[PLACES[i].id].thumb = c.toDataURL('image/jpeg', 0.8);

@@ -113,6 +113,12 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 #friend{font-size:13px;color:#ffe07a;background:#3a325088;padding:6px 12px;border-radius:8px}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 16px;border-radius:20px;font-size:13px;z-index:200;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.on{opacity:1}
+/* 필터 고르기 (장소 선택 화면) */
+#filterRow{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px}
+#filters{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
+#filters button{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:56px;padding:5px 6px;border-radius:10px;background:#1b2246;border:2px solid #3a4580;font-size:16px}
+#filters button span{font-size:10px}
+#filters button.sel{border-color:#ffe07a;background:#3a3250}
 /* 포즈 탭 */
 .it.pose{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;aspect-ratio:auto;min-height:58px}
 .it.pose .pn{font-size:9px;line-height:1.15;word-break:keep-all}
@@ -183,6 +189,7 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 <div id="pick" class="overlay hidden">
   <div class="logo" style="font-size:26px">📷 장소 선택 💕</div>
   <div class="places" id="places"></div>
+  <div id="filterRow"><span>📸 필터</span><div id="filters"></div></div>
   <button class="big" id="goBtn">선택하기</button>
 </div>
 <div id="end" class="overlay hidden" style="overflow:auto;justify-content:flex-start;padding-top:50px">
