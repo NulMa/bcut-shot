@@ -8,6 +8,7 @@ import { POSES, CROUCH, MISSION_POOL, TIER_SCORE } from './poses.js';
 import { PLACES, buildPlace } from './stages.js';
 import { sfx, mountSoundPanel } from '../shared/audio.js';
 import { TABS, EXTRAS, SKINS, SHAPES, FOCUS, Wardrobe, catalog, thumbUrl, defaultOutfit, randomOutfit } from './outfit.js';
+import * as PRO from './pro.js';
 
 const params = new URLSearchParams(location.search);
 const LAB = params.has('lab');
@@ -44,6 +45,7 @@ const dir = new THREE.DirectionalLight(0xfff0dd, 1.6);
 dir.position.set(4, 8, 6); dir.castShadow = true; dir.shadow.mapSize.set(1024, 1024);
 Object.assign(dir.shadow.camera, { left: -10, right: 10, top: 8, bottom: -4 });
 scene.add(hemi, dir);
+const LIGHT0 = { hemiC: hemi.color.clone(), hemiG: hemi.groundColor.clone(), dirI: dir.intensity, dirP: dir.position.clone() };   // 전문가 모드에서 바꾼 조명을 되돌릴 값
 
 // 고정 프레임 (세로 3:4) — HUD 가 실제로 차지한 영역을 재서, 남는 공간에 가장 크게 맞춘다
 const frame = { x: 0, y: 0, w: 0, h: 0 };
@@ -53,6 +55,10 @@ function freeRegion(W, H) {
   if (state === 'dress') {   // 꾸미기: 옷 패널 위(가로면 왼쪽)의 빈 곳
     const p = rectIn($('dPanel'));
     return p.left > 10 ? { x: 8, y: 84, w: p.left - 16, h: H - 92 } : { x: 8, y: 84, w: W - 16, h: p.top - 90 };
+  }
+  if (proView()) {   // 전문가 모드: 위 상황 카드와 아래(가로면 오른쪽) 조작판 사이
+    const a = rectIn($('proTop')), b = rectIn($('proBot'));
+    return b.left > W / 2 ? { x: 6, y: a.bottom + 6, w: b.left - 12, h: H - a.bottom - 12 } : { x: 6, y: a.bottom + 6, w: W - 12, h: b.top - a.bottom - 12 };
   }
   if (!top.height) return { x: 8, y: 150, w: W - 16, h: H - 300 };     // HUD 숨김(로딩·썸네일) 시 기본값
   if (W > H && bot.left > W / 2) return { x: top.right + 8, y: 8, w: bot.left - top.right - 16, h: H - 16 };   // 가로: 좌·우 기둥 사이
@@ -69,6 +75,7 @@ function layout() {
   frame.h = Math.max(160, Math.min(region.h, region.w * 4 / 3));
   frame.w = frame.h * 3 / 4;
   frame.x = region.x + region.w / 2; frame.y = region.y + region.h / 2;
+  if (proView()) { proCam(W, H); return; }
   // 프레임 높이에 3.3 m(점프 포함 인물)가 들어오도록 카메라 거리를 잡는다
   camera.aspect = W / H;
   const baseFov = 40, worldH = 3.3 * H / frame.h;
@@ -91,7 +98,7 @@ const dCam = { y: 1.0, h: 2.0, ready: false };
 let dZoom = true;
 function dressCam(k, scale = dCam.scale) {
   dCam.scale = scale;
-  const [bone, up, h] = dZoom ? FOCUS[dTab] : FOCUS.body;
+  const [bone, up, h] = dZoom ? FOCUS[dTab] || FOCUS.body : FOCUS.body;
   const b = girl?.bones[bone]; if (!b) return;
   const y = b.getWorldPosition(new THREE.Vector3()).y + up;
   if (!dCam.ready || k >= 1) { dCam.y = y; dCam.h = h; dCam.ready = true; } else { dCam.y += (y - dCam.y) * k; dCam.h += (h - dCam.h) * k; }
@@ -177,9 +184,9 @@ class Director {
   constructor(girl) { this.g = girl; this.queue = []; this.pose = 'stand'; this.t = 0; }
   next(missionId) {
     const all = Object.keys(POSES).filter(k => k !== this.pose);
-    const id = missionId && missionId !== this.pose && Math.random() < 0.35 ? missionId : all[Math.floor(Math.random() * all.length)];
+    const id = this.force || (missionId && missionId !== this.pose && Math.random() < 0.35 ? missionId : all[Math.floor(Math.random() * all.length)]);   // force: 전문가 모드에서 포즈 고정
     const P = POSES[id], steps = [];
-    if (Math.random() < 0.3) steps.push({ pose: 'stand', dur: 0.9, moveTo: [-0.42, -0.2, 0, 0.2, 0.42][Math.floor(Math.random() * 5)] });
+    if (!this.force && Math.random() < 0.3) steps.push({ pose: 'stand', dur: 0.9, moveTo: [-0.42, -0.2, 0, 0.2, 0.42][Math.floor(Math.random() * 5)] });
     if (P.air) steps.push({ pose: 'crouch', dur: 0.4 }, { pose: id, dur: 0.85, jump: 0.9 }, { pose: 'crouch', dur: 0.22 }, { pose: 'stand', dur: 0.5 });
     else if (P.flip) steps.push({ pose: id, dur: 1.4 + Math.random() * 0.6 }, { pose: 'stand', dur: 0.6 });
     else if (P.hold) steps.push({ pose: id, dur: P.hold[0] + Math.random() * (P.hold[1] - P.hold[0]) }, { pose: 'stand', dur: 0.5 });   // 잠깐 지나가는 포즈: 짧게 하고 바로 풀린다
@@ -238,6 +245,7 @@ function updateWalkers(dt) {
 // ---------- 게임 상태 ----------
 let girl, director, mission, t = 0, film = FILM, shots = [], state = 'loading', spawnT = 1, pendingShot = false, react = '', reactT = 0, flash = 0;
 let place = PLACES[0], placeIdx = 0, stage = null;
+let mode = 'normal';   // 'normal' | 'pro' (전문가 모드, 시험 기능)
 const built = {};
 let live = { comp: '-', crowd: '-', block: false, bombs: 0 };
 
@@ -318,6 +326,7 @@ function drawUi() {
     ctx.beginPath(); ctx.moveTo(x + w * i / 3, y); ctx.lineTo(x + w * i / 3, y + h); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x, y + h * i / 3); ctx.lineTo(x + w, y + h * i / 3); ctx.stroke();
   }
+  if (mode === 'pro') { drawLevel(); if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash})`; ctx.fillRect(0, 0, innerWidth, innerHeight); } return; }
   // 화면 모서리 카메라 앵글 + REC + 배터리 + FOCAL
   const m = region.x + 4, L = 22, top = region.y, bot = region.y + region.h, right = region.x + region.w - 4;
   ctx.strokeStyle = '#ffffffcc'; ctx.lineWidth = 3;
@@ -357,7 +366,7 @@ function hud() {
 }
 
 // ---------- 흐름 ----------
-function shoot() { if (state === 'play' && film > 0 && !pendingShot) pendingShot = true; }
+function shoot() { if (state === 'play' && (mode === 'pro' || film > 0) && !pendingShot) pendingShot = true; }
 function setPlace(i) {
   placeIdx = i; place = PLACES[i];
   for (const [id, b] of Object.entries(built)) b.group.visible = id === place.id;
@@ -366,6 +375,7 @@ function setPlace(i) {
   hemi.intensity = place.id === 'library' ? 1.6 : 1.2;
 }
 function begin() {
+  if (mode === 'pro') return beginPro();
   for (const w of walkers) scene.remove(w.model);
   walkers = []; t = 0; film = FILM; shots = []; spawnT = 1; stage.reset();
   $('strip').innerHTML = '';
@@ -381,7 +391,9 @@ function end() {
   const best = shots.reduce((b, s, i) => (s.score > (shots[b]?.score ?? -1) ? i : b), -1);
   const total = shots.reduce((a, s) => a + s.score, 0);
   $('endTitle').textContent = best >= 0 ? `베스트 컷 ${shots[best].score}점 · ${shots[best].react}` : '한 장도 안 찍었다…';
-  $('endSub').textContent = `${place.name} · 합계 ${total}점 · 최고 기록 ${saveBest(shots[best]?.score ?? 0)}점`;
+  $('pro').classList.add('hidden'); $('proRes').classList.add('hidden');
+  $('change').textContent = mode === 'pro' ? '일반 모드로' : '장소 변경';
+  $('endSub').textContent = mode === 'pro' ? `🧪 전문가 모드 · 합계 ${total}점 · 최고 기록 ${saveBest(shots[best]?.score ?? 0)}점` : `${place.name} · 합계 ${total}점 · 최고 기록 ${saveBest(shots[best]?.score ?? 0)}점`;
   const gal = $('gallery'); gal.innerHTML = '';
   shots.forEach((s, i) => {
     const d = document.createElement('div'); if (i === best) d.className = 'best';
@@ -403,7 +415,7 @@ async function makeCard({ best, total, shots: list }) {
   const g = c.getContext('2d');
   const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#1b2250'); bg.addColorStop(1, '#0b0e1e'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
   g.textAlign = 'center'; g.fillStyle = '#ff9ec4'; g.font = '44px Galmuri14, Galmuri11, sans-serif'; g.fillText('📸 삐끗하면 B컷', W / 2, 70);
-  g.fillStyle = '#fff'; g.font = '22px Galmuri11, sans-serif'; g.fillText(place.name, W / 2, 108);
+  g.fillStyle = '#fff'; g.font = '22px Galmuri11, sans-serif'; g.fillText(mode === 'pro' ? '🧪 전문가 모드 (시험)' : place.name, W / 2, 108);
   // 베스트 컷 (폴라로이드)
   const pw = 480, ph = 640, px = (W - pw) / 2, py = 136;
   g.fillStyle = '#fffaf0'; g.fillRect(px - 16, py - 16, pw + 32, ph + 96);
@@ -425,7 +437,7 @@ async function makeCard({ best, total, shots: list }) {
 }
 function shareUrl() {
   const u = new URL(location.href); u.search = '';
-  if (lastResult?.best) { u.searchParams.set('s', lastResult.best.score); u.searchParams.set('p', place.id); }
+  if (lastResult?.best && mode === 'normal') { u.searchParams.set('s', lastResult.best.score); u.searchParams.set('p', place.id); }   // 전문가 모드 점수는 친구 도전 링크로 보내지 않는다
   return u.href;
 }
 $('saveCard').onclick = () => {
@@ -450,7 +462,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add
   const fs = +params.get('s'), fp = PLACES.find(p => p.id === params.get('p'));
   if (fs > 0 && fs <= 100 && fp) { $('friend').textContent = `친구가 ${fp.short || fp.name}에서 ${fs}점을 찍었어요! 이길 수 있을까?`; $('friend').hidden = false; placeIdx = PLACES.indexOf(fp); }
 }
-function saveBest(v) { const k = `p3-best-${place.id}`, b = Math.max(v, +(localStorage.getItem(k) || 0)); localStorage.setItem(k, b); return b; }
+function saveBest(v) { const k = mode === 'pro' ? 'p3-best-pro' : `p3-best-${place.id}`, b = Math.max(v, +(localStorage.getItem(k) || 0)); localStorage.setItem(k, b); return b; }
 
 function showPick() {
   const st = state; state = 'thumbs'; layout(); makeThumbs(); state = st;
@@ -468,11 +480,13 @@ function showPick() {
 // ---------- 여친 꾸미기 ----------
 const OUTFIT_KEY = 'p3-outfit';
 let dTab = 'body';
-const DTABS = [{ id: 'body', name: '몸', icon: '🧍' }, ...TABS];
+const DTABS = [{ id: 'body', name: '몸', icon: '🧍' }, { id: 'pose', name: '포즈', icon: '💃' }, ...TABS];
+let dPose = 'stand';
 function saveOutfit() { localStorage.setItem(OUTFIT_KEY, JSON.stringify(girl.ward.snapshot())); }
 async function showDress() {
   for (const id of ['title', 'pick', 'end']) $(id).classList.add('hidden');
   state = 'dress'; girl.setPose(POSES.stand.bones); girl.xT = 0;
+  $('dDone').textContent = mode === 'pro' ? '촬영 시작 →' : '장소 고르기 →';
   $('dress').classList.remove('hidden');
   renderTabs(); await renderGrid(); layout();
 }
@@ -481,6 +495,7 @@ function renderTabs() {
 }
 async function renderGrid() {
   if (dTab === 'body') return renderBody();
+  if (dTab === 'pose') return renderPoses();
   $('dGrid').classList.remove('bodyTab');
   const idx = await catalog(), list = idx.tabs[dTab], rows = Math.ceil(list.length / idx.cols), cur = girl.ward.worn[dTab]?.id || null;
   const cell = (id, inner, style = '', title = '') => `<button class="it${id === cur ? ' sel' : ''}" data-id="${id ?? ''}" style="${style}" title="${title}">${inner}</button>`;
@@ -493,6 +508,13 @@ async function renderGrid() {
   $('dGrid').innerHTML = html.join('');
   $('dCount').textContent = `${list.length + (EXTRAS[dTab] || []).length}종`;
   renderColors();
+}
+// 포즈 탭: 눌러서 미리 보기 (저장하지 않는다. 게임 중 포즈는 미션이 정한다)
+function renderPoses() {
+  $('dGrid').classList.remove('bodyTab');
+  $('dGrid').innerHTML = Object.entries(POSES).map(([k, P]) => `<button class="it pose${k === dPose ? ' sel' : ''}" data-pose="${k}" title="${P.name}"><span class="ex">${P.icon}</span><span class="pn">${P.name}</span></button>`).join('');
+  $('dCount').textContent = `${Object.keys(POSES).length}종`;
+  $('dColors').innerHTML = '<span class="lbl">포즈를 눌러 미리 보기 · 화면을 끌어서 돌려 보기</span>';
 }
 // 몸 탭: 피부색 예시 + 체형·이목구비 막대
 function renderBody() {
@@ -509,17 +531,20 @@ $('dGrid').addEventListener('input', e => {
   girl.ward.setShape(id, +e.target.value); saveOutfit();
 });
 function renderColors() {
+  if (dTab === 'pose') return;
   const w = girl.ward.worn[dTab], pal = girl.ward.palette(dTab);
   const names = dTab === 'body' ? ['피부', '부위 2', '부위 3', '부위 4', '부위 5', '부위 6'] : null;
   $('dColors').innerHTML = !w?.id ? '<span class="lbl">입은 게 없어요</span>' : !pal.length ? '<span class="lbl">불러오는 중…</span>' :
     '<span class="lbl">부위별 색</span>' + pal.map((k, i) => `<label class="sw" title="${names ? names[i] : '부위 ' + (i + 1)}"><input type="color" data-k="${i}" value="${w.colors[i] || k}"></label>`).join('') +
     '<button id="dColReset">원래 색</button>';
 }
-$('dTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sfx.play('click'); dTab = b.dataset.t; renderTabs(); renderGrid(); });
+$('dTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sfx.play('click'); dTab = b.dataset.t; if (dTab !== 'pose' && dPose !== 'stand') { dPose = 'stand'; girl.setPose(POSES.stand.bones); girl.yawT = 0; } renderTabs(); renderGrid(); });
 $('dGrid').addEventListener('click', async e => {
   if (e.target.dataset.skin) {   // 피부색 = 몸의 가장 넓은 색(0번)
     sfx.play('select'); girl.ward.recolor('body', '0', e.target.dataset.skin); saveOutfit(); renderColors(); return;
   }
+  const pb = e.target.closest('[data-pose]');
+  if (pb) { sfx.play('select'); dPose = pb.dataset.pose; const P = POSES[dPose]; girl.setPose(P.bones, P); girl.yaw = girl.yawT; [...$('dGrid').children].forEach(c => c.classList.toggle('sel', c === pb)); return; }
   if (e.target.id === 'shapeReset') { sfx.play('click'); for (const s of SHAPES) girl.ward.setShape(s.id, s.def); saveOutfit(); renderBody(); return; }
   const b = e.target.closest('.it'); if (!b) return; sfx.play('select');
   [...$('dGrid').children].forEach(c => c.classList.toggle('sel', c === b));
@@ -531,28 +556,125 @@ $('dColors').addEventListener('click', async e => { if (e.target.id === 'dColRes
 $('dRand').onclick = async () => { sfx.play('click'); await girl.ward.apply(await randomOutfit()); saveOutfit(); renderGrid(); };
 $('dReset').onclick = async () => { sfx.play('click'); await girl.ward.apply(await defaultOutfit()); saveOutfit(); renderGrid(); };
 $('dZoom').onclick = () => { dZoom = !dZoom; $('dZoom').textContent = dZoom ? '🔍 부위 확대 켬' : '🔍 전신 보기'; sfx.play('click'); };
-$('dDone').onclick = () => { sfx.play('click'); $('dress').classList.add('hidden'); girl.yawT = 0; showPick(); };
+$('dDone').onclick = () => { sfx.play('click'); $('dress').classList.add('hidden'); girl.yawT = 0; girl.setPose(POSES.stand.bones); if (mode === 'pro') beginPro(); else showPick(); };
 // 드래그로 돌려 보기
 let dragX = null;
 renderer.domElement.addEventListener('pointerdown', e => { if (state === 'dress') dragX = e.clientX; });
 addEventListener('pointermove', e => { if (dragX !== null) { girl.yawT += (e.clientX - dragX) * 0.012; girl.yaw = girl.yawT; dragX = e.clientX; } });
 addEventListener('pointerup', () => { dragX = null; });
 
+// ---------- 전문가 모드 (시험 기능, pro.js) ----------
+// 매 컷 상황(장소·시간대·날씨·역광·거리·배치·기울기·움직임)이 바뀌고, 카메라 설정을 맞춰 찍는다. 시간 제한 없음
+const PRO_SHOTS = 5;
+const post = new PRO.ProPost(renderer);
+let sc = null, ps = PRO.defaults(), pCtl = 'iso';
+const proView = () => mode === 'pro' && sc && (state === 'play' || state === 'proRes');
+const proRoll = () => sc.roll0 + PRO.get(ps, 'lvl');
+const lensV = () => 2 * Math.atan(18 / (26 * PRO.get(ps, 'zoom')));   // 세로 3:4 프레임의 세로 화각 (26mm 환산 = 1x)
+function proCam(W, H) {
+  const vf = lensV();
+  camera.fov = 2 * Math.atan(Math.tan(vf / 2) * H / frame.h) / D2R; camera.aspect = W / H;
+  const pan = PRO.get(ps, 'pan'), h = PRO.get(ps, 'hgt')[0];
+  camera.position.set(pan, h, sc.dist); camera.lookAt(pan, 0.85, 0); camera.rotateZ(proRoll() * D2R);
+  camera.setViewOffset(W, H, W / 2 - frame.x, H / 2 - frame.y, W, H);
+  camera.updateProjectionMatrix();
+}
+function proFx() { return PRO.effects(sc, ps, frame.h / (2 * sc.dist * Math.tan(lensV() / 2)), frame.h); }
+function applyScene() {
+  setPlace(sc.placeIdx);
+  const indoor = sc.weather === 'in', T = sc.time;
+  const bg = indoor || T === 'night' ? place.bg : T === 'sunset' ? (sc.weather === 'clear' ? 0xe8956a : 0xa08a90) : { clear: 0x8fc0ff, cloudy: 0xaeb8c6, snow: 0xc3ccd8 }[sc.weather];
+  scene.background = new THREE.Color(bg); scene.fog.color.set(bg);
+  hemi.color.set(0xffffff); hemi.groundColor.set(0x6a5a50);   // 조명 색은 후처리(색온도)에서 입힌다
+  hemi.intensity = indoor ? (T === 'day' ? 2.0 : 1.5) : T === 'day' ? 2.1 : T === 'sunset' ? 1.3 : 1.0;
+  dir.intensity = indoor ? 0.6 : T === 'night' ? 0.35 : sc.weather === 'clear' ? (sc.backlit ? 1.4 : 2.4) : 0.9;
+  dir.position.set(sc.backlit ? -2 : 4, T === 'sunset' ? 3 : 8, sc.backlit ? -8 : 6);
+  stage.group.scale.x = sc.mirror ? -1 : 1;   // 건물 배치 좌우 반전
+  stage.group.traverse(o => { if (o.userData.snow) o.visible = sc.weather === 'snow'; });
+  girl.x = girl.xT = sc.girlX; director.force = sc.pose; director.queue = []; director.cur = null;
+}
+function restoreNormal() {
+  mode = 'normal'; sc = null; director.force = null; director.queue = []; director.cur = null; girl.x = girl.xT = 0;
+  hemi.color.copy(LIGHT0.hemiC); hemi.groundColor.copy(LIGHT0.hemiG); dir.intensity = LIGHT0.dirI; dir.position.copy(LIGHT0.dirP);
+  for (const b of Object.values(built)) { b.group.scale.x = 1; b.group.traverse(o => { if (o.userData.snow) o.visible = true; }); }
+  $('pro').classList.add('hidden'); $('proRes').classList.add('hidden');
+  setPlace(placeIdx);
+}
+function beginPro() {
+  mode = 'pro'; shots = [];
+  for (const w of walkers) scene.remove(w.model);
+  walkers = [];
+  for (const id of ['title', 'pick', 'end', 'hud']) $(id).classList.add('hidden');
+  $('pro').classList.remove('hidden');
+  proChips(); nextScenario();
+  sfx.bgm('bgm_xmas_street');
+}
+function nextScenario() {
+  sc = PRO.makeScenario(PLACES); applyScene();
+  $('proRes').classList.add('hidden'); state = 'play';
+  $('proSit').innerHTML = `<b>📷 ${shots.length + 1}/${PRO_SHOTS}</b> ${place.short} · ${PRO.TIME_NAME[sc.time]} · ${PRO.WEATHER_NAME[sc.weather]}${sc.backlit ? ' · 🔆 역광' : ''}${sc.motion ? ' · 🦘 점프 중' : ''}<br>조명: ${sc.light} · 인물까지 약 ${Math.round(sc.dist * 2) / 2}m`;
+  proSel(pCtl); layout();
+}
+function proChips() {
+  $('proChips').innerHTML = PRO.CTRL.map(c => `<button data-c="${c.id}"><span>${c.name}</span><b></b></button>`).join('');
+}
+function proSel(id) {
+  pCtl = id; const c = PRO.CTRL.find(x => x.id === id), r = $('proRange');
+  if (c.vals) Object.assign(r, { min: 0, max: c.vals.length - 1, step: 1 }); else Object.assign(r, { min: c.min, max: c.max, step: c.step });
+  r.value = ps[id];
+  $('proGuide').innerHTML = `<b>💡 ${c.name}</b> ${PRO.GUIDE[id]}`;
+  proHud(); layout();
+}
+function proHud() {
+  for (const b of $('proChips').children) { const c = PRO.CTRL.find(x => x.id === b.dataset.c); b.querySelector('b').textContent = c.fmt(PRO.val(c, ps[c.id])); b.classList.toggle('on', c.id === pCtl); }
+  const c = PRO.CTRL.find(x => x.id === pCtl); $('proVal').textContent = c.fmt(PRO.val(c, ps[pCtl]));
+  const m = PRO.meter(sc, ps), mc = Math.max(-3, Math.min(3, m));
+  $('proNeedle').style.left = `${(mc + 3) / 6 * 100}%`;
+  $('proEv').textContent = `${m > 0 ? '+' : ''}${m.toFixed(1)}`;
+  $('proEv').className = Math.abs(m - (sc.backlit ? 1 : 0)) <= 0.35 ? 'good' : Math.abs(m) <= 1.2 ? 'mid' : 'bad';
+}
+// 화면 가운데 수평계: 카메라 기울기만큼 기운 선, 1° 이내면 초록
+function drawLevel() {
+  const r = proRoll(), L = frame.w * 0.22, a = r * D2R;
+  ctx.save(); ctx.translate(frame.x, frame.y);
+  ctx.strokeStyle = Math.abs(r) <= 1 ? '#5dff6a' : '#ffd34a'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-L - 14, 0); ctx.lineTo(-L, 0); ctx.moveTo(L, 0); ctx.lineTo(L + 14, 0); ctx.stroke();
+  ctx.rotate(a); ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(L, 0); ctx.stroke();
+  ctx.restore();
+}
+function proShot() {
+  const img = capture(), r = PRO.judgePro(sc, ps, { G: girl.screenRect(), Fr: F(), roll: proRoll() });
+  shots.push({ img, ...r }); flash = 1; sfx.play('shutter');
+  state = 'proRes';
+  $('proResImg').src = img;
+  $('proResTitle').textContent = `${r.score}점 · ${r.react}`;
+  $('proResList').innerHTML = r.items.map(i => `<div class="ri ${i.ok ? 'ok' : ''}"><span class="nm">${i.ok ? '✅' : '⚠️'} ${i.name}</span><span class="bar"><i style="width:${i.s / i.max * 100}%"></i></span><b>${i.s}/${i.max}</b><div class="tp">${i.tip}</div></div>`).join('');
+  $('proNext').textContent = shots.length >= PRO_SHOTS ? '결과 보기' : '다음 상황 ▶';
+  $('proRes').classList.remove('hidden');
+}
+$('proChips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sfx.play('click'); proSel(b.dataset.c); } });
+$('proRange').addEventListener('input', e => { ps[pCtl] = +e.target.value; proHud(); });
+$('proShutter').addEventListener('pointerdown', e => { e.preventDefault(); shoot(); });
+$('proNext').onclick = () => { sfx.play('click'); if (shots.length >= PRO_SHOTS) end(); else nextScenario(); };
+$('proQuit').onclick = () => { sfx.play('click'); if (shots.length) end(); else { restoreNormal(); state = 'ready'; $('title').classList.remove('hidden'); } };
+
 // ---------- 입력 ----------
 $('shutter').addEventListener('pointerdown', e => { e.preventDefault(); shoot(); });
 addEventListener('keydown', e => { if (e.key === ' ') { e.preventDefault(); shoot(); } });
-$('startBtn').onclick = () => { sfx.unlock(); sfx.play('click'); showDress(); };
+$('startBtn').onclick = () => { sfx.unlock(); sfx.play('click'); if (mode === 'pro') restoreNormal(); showDress(); };
+$('proBtn').onclick = () => { sfx.unlock(); sfx.play('click'); mode = 'pro'; showDress(); };
 $('dressBtn').onclick = () => { sfx.play('click'); showDress(); };
 $('goBtn').onclick = () => { sfx.play('click'); setPlace(placeIdx); begin(); };
 $('retry').onclick = () => begin();
-$('change').onclick = () => showPick();
+$('change').onclick = () => { if (mode === 'pro') restoreNormal(); showPick(); };
 mountSoundPanel($('mute'));
 
 // ---------- 루프 ----------
 const clock = new THREE.Clock();
 function loop() {
   const dt = Math.min(0.05, clock.getDelta()), now = clock.elapsedTime;
-  if (state === 'play') {
+  if (state === 'play' && mode === 'pro') proHud();
+  else if (state === 'play') {
     t += dt;
     if (t >= TIME || (film <= 0 && !pendingShot)) end();
     spawnT -= dt;
@@ -562,10 +684,12 @@ function loop() {
   if (state === 'dress') { girl.update(dt); dressCam(1 - Math.exp(-6 * dt)); camera.updateProjectionMatrix(); }
   else if (director) director.update(dt, state === 'play' ? mission : null);
   updateWalkers(dt);
-  if (stage && stage.update(now, dt) && state === 'play') sfx.play('select', { vol: 0.5, rate: 1.4 });
+  if (stage && stage.update(now, dt) && state === 'play' && mode === 'normal') sfx.play('select', { vol: 0.5, rate: 1.4 });
   reactT -= dt;
-  renderer.render(scene, camera);
-  if (pendingShot) {
+  if (proView()) { proCam(innerWidth, innerHeight); post.render(scene, camera, proFx(), sc.dist, renderer.getPixelRatio()); }
+  else renderer.render(scene, camera);
+  if (pendingShot && mode === 'pro') { pendingShot = false; proShot(); }
+  else if (pendingShot) {
     pendingShot = false; film--;
     const img = capture(), r = judge();
     shots.push({ img, ...r });
@@ -595,10 +719,10 @@ function loop() {
   catch { await girl.ward.apply(await defaultOutfit()); }
   makeThumbs();
   setPlace(placeIdx);   // 공유 링크로 들어오면 친구가 찍은 장소부터
-  if (params.has("debug")) window.__dbg = { scene, camera, built, THREE, girl };
+  if (params.has("debug")) window.__dbg = { scene, camera, built, THREE, girl, PRO, pro: () => ({ sc, ps }), proHud: () => proHud() };
   walkerTemplates = await Promise.all(WALKER_IDS.map(load));
   sfx.preload(['shutter', 'click', 'select', 'clear']);
-  $('loading').textContent = ''; $('startBtn').disabled = false;
+  $('loading').textContent = ''; $('startBtn').disabled = false; $('proBtn').disabled = false;
   state = 'ready';
   loop();
 })();

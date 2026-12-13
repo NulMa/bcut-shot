@@ -113,6 +113,43 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 #friend{font-size:13px;color:#ffe07a;background:#3a325088;padding:6px 12px;border-radius:8px}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 16px;border-radius:20px;font-size:13px;z-index:200;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.on{opacity:1}
+/* 포즈 탭 */
+.it.pose{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;aspect-ratio:auto;min-height:58px}
+.it.pose .pn{font-size:9px;line-height:1.15;word-break:keep-all}
+/* 전문가 모드 (시험 기능) */
+#pro{position:fixed;inset:0;z-index:10;pointer-events:none;font-size:12px;color:#fff}
+#pro>*{pointer-events:auto}
+#proTop{position:absolute;top:calc(36px + env(safe-area-inset-top));left:8px;right:8px;padding:6px 9px;line-height:1.5}
+#proTop b{color:#ffd34a}
+#proMeter{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:10px}
+#proMeter .bar{position:relative;flex:1;height:10px;border-radius:5px;background:linear-gradient(90deg,#3a6cff,#fff 50%,#ff6a5a)}
+#proMeter .bar::after{content:'';position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#000}
+#proNeedle{position:absolute;top:-4px;width:4px;height:18px;margin-left:-2px;background:#ffd34a;border:1px solid #000;border-radius:2px}
+#proEv{min-width:34px;text-align:right;font-size:12px}
+#proBot{position:absolute;left:0;right:0;bottom:0;padding:6px 8px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000c 18%)}
+#proGuide{padding:5px 8px;font-size:11px;line-height:1.5;margin-bottom:5px}
+#proGuide b{color:#ffd34a}
+#proSlider{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+#proSlider input{flex:1} #proVal{min-width:62px;text-align:right;color:#ffd34a}
+#proChips{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:6px}
+#proChips button{display:flex;flex-direction:column;align-items:center;padding:3px 2px;border-radius:8px;background:#1b2246;border:2px solid #3a4580;color:#fff;font-size:10px}
+#proChips button b{font-size:12px;color:#ffd34a;white-space:nowrap}
+#proChips button.on{border-color:#ffe07a;background:#3a3250}
+#proCtl{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+#proShutter{width:64px;height:64px;border-radius:50%;background:#fff;border:5px solid #ffd34a;box-shadow:0 0 0 3px #0008;padding:0}
+#proQuit{justify-self:end;font-size:12px;padding:6px 10px;background:#1b2246;border:1px solid #3a4580}
+#proTip{font-size:10px;opacity:.75;line-height:1.4}
+@media (orientation:landscape) and (max-height:560px) and (pointer:coarse){
+  #proTop{right:auto;width:min(300px,38vw);top:calc(30px + env(safe-area-inset-top))}
+  #proBot{left:auto;top:0;width:min(320px,42vw);overflow:auto;background:#000c;padding-right:calc(8px + env(safe-area-inset-right))}
+}
+#proRes{z-index:60;overflow:auto;background:#0b0e1e;justify-content:flex-start;padding-top:44px}
+#proResImg{width:min(52vw,220px);border-radius:8px;box-shadow:0 4px 14px #0008}
+#proResList{width:100%;max-width:420px;display:flex;flex-direction:column;gap:6px;text-align:left}
+.ri{display:grid;grid-template-columns:70px 1fr 40px;gap:6px;align-items:center;background:#141a38;border-radius:8px;padding:6px 8px;font-size:12px}
+.ri .bar{height:8px;border-radius:4px;background:#0006;overflow:hidden} .ri .bar i{display:block;height:100%;background:#ffd34a}
+.ri.ok .bar i{background:#7dff8a} .ri b{text-align:right}
+.ri .tp{grid-column:1/-1;font-size:11px;opacity:.85;line-height:1.45}
 .credit{position:fixed;right:6px;bottom:2px;font-size:9px;opacity:.45;z-index:11;font-family:system-ui;pointer-events:none}
 </style></head>
 <body>
@@ -142,6 +179,7 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
   <div id="friend" hidden></div>
   <p style="font-size:13px;line-height:1.7;opacity:.9">카메라는 고정! 타이밍이 전부다.<br>미션 포즈 · 눈 뜬 순간 · 반짝이는 배경 · <b>행인 없이</b><br>셔터는 단 5장, 45초.</p>
   <button class="big" id="startBtn" disabled>시작하기</button>
+  <button id="proBtn" disabled style="font-size:13px;padding:8px 14px;border-radius:10px;background:#1b2246;border:2px solid #7d8cff">🧪 전문가 모드 (시험)<br><span style="font-size:10px;opacity:.75">ISO·셔터·색온도·초점·구도를 직접 맞춰 찍기</span></button>
   <div id="loading" style="font-size:12px;opacity:.7"></div>
 </div>
 <div id="pick" class="overlay hidden">
@@ -166,6 +204,21 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
     <div id="dColors"></div>
     <div id="dBtns"><button id="dRand">🎲 랜덤</button><button id="dReset">↺ 기본</button><span id="dCount"></span><button class="big" id="dDone">장소 고르기 →</button></div>
   </div>
+</div>
+<div id="pro" class="hidden">
+  <div id="proTop" class="panel"><div id="proSit"></div><div id="proMeter"><span>노출계 −3</span><div class="bar"><i id="proNeedle"></i></div><span>+3</span><b id="proEv"></b></div></div>
+  <div id="proBot">
+    <div id="proGuide" class="panel"></div>
+    <div id="proSlider"><input type="range" id="proRange"><b id="proVal"></b></div>
+    <div id="proChips"></div>
+    <div id="proCtl"><div id="proTip">시간 제한 없음<br>천천히 맞추고 찍기</div><button id="proShutter" aria-label="셔터"></button><button id="proQuit">그만하기</button></div>
+  </div>
+</div>
+<div id="proRes" class="overlay hidden">
+  <div class="logo" style="font-size:20px" id="proResTitle"></div>
+  <img id="proResImg" alt="찍은 사진">
+  <div id="proResList"></div>
+  <button class="big" id="proNext">다음 상황 ▶</button>
 </div>
 <div id="toast"></div>
 <div class="credit">3D by Polyfork (polyfork.dev) CC BY 4.0 · SFX OpenGameArt CC0 · BGM OpenTracks · Galmuri OFL</div>
