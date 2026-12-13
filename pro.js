@@ -125,49 +125,44 @@ export function effects(sc, s, pxPerM, frameH) {
   };
 }
 
-/** 채점 (100점): 노출 25 · ISO 10 · 셔터 15 · 색온도 15 · 초점 15 · 구도 20 */
-export function judgePro(sc, s, geo) {
+/** 이 상황에 맞는 줌: 전신이 프레임 높이의 7할 쯤 (발끝이 잘리지 않게) */
+export function goodZoom(sc) {
+  let best = 1, bd = 9;
+  for (const z of ZOOM) { const vf = 2 * Math.atan(18 / (26 * z)), r = 2.15 / (2 * sc.dist * Math.tan(vf / 2)); if (r < 0.9 && Math.abs(r - 0.7) < bd) { bd = Math.abs(r - 0.7); best = z; } }
+  return best;
+}
+/** 촬영 가이드 (점수 없음): 설정마다 내 값 · 이 상황에 맞는 값 · 왜 그런지 */
+export function reviewPro(sc, s, geo) {
   const items = [];
-  const add = (name, sc_, max, ok, tip) => items.push({ name, s: Math.round(sc_), max, ok, tip });
-  // 노출
-  const d = meter(sc, s) - (sc.backlit ? 1 : 0), ad = Math.abs(d);
-  add('노출', ad <= 0.35 ? 25 : ad <= 0.7 ? 18 : ad <= 1.2 ? 8 : 0, 25, ad <= 0.35,
-    ad <= 0.35 ? '딱 맞음' + (sc.backlit ? ' (역광이라 노출계보다 +1 밝게 — 잘했어요)' : '')
-      : `${d > 0 ? '+' : ''}${d.toFixed(1)}스톱 ${d > 0 ? '밝음 → 셔터를 빠르게 하거나 ISO를 낮추기' : '어두움 → 셔터를 느리게 하거나 ISO를 올리기'}${sc.backlit ? ' · 역광이면 노출계가 +1 쯤일 때 인물이 맞아요' : ''}`);
-  // ISO
-  const iso = get(s, 'iso'), mi = minIso(sc, s), r = iso / mi;
-  add('ISO', r <= 1.01 ? 10 : r <= 2.01 ? 7 : r <= 4.01 ? 4 : 1, 10, r <= 1.01,
-    r <= 1.01 ? '노이즈 최소' : `ISO ${iso}는 높아요 → 셔터를 한계까지 느리게 하고 ISO ${mi} 쯤으로`);
-  // 셔터
-  const sh = get(s, 'sh'), hl = handLimit(s);
-  let ss = 15, tip = '흔들림 없음';
-  if (sh < hl) { const k = hl / sh; ss = k <= 2.01 ? 8 : 0; tip = `손떨림! 줌 ${get(s, 'zoom')}x 에서는 1/${hl} 보다 빠르게`; }
-  if (sc.motion && sh < MOTION) { const k = MOTION / sh; ss = Math.min(ss, k <= 2.01 ? 6 : 0); tip = `점프가 흐려짐 → 1/${MOTION} 이상으로`; }
-  add('셔터', ss, 15, ss === 15, tip);
-  // 색온도
-  const dk = get(s, 'wb') - sc.K, ak = Math.abs(dk);
-  add('색온도', ak <= 300 ? 15 : ak <= 700 ? 9 : ak <= 1200 ? 4 : 0, 15, ak <= 300,
-    ak <= 300 ? `${sc.light}에 맞음` : `${sc.light}은 약 ${sc.K}K — 지금은 ${dk < 0 ? '파랗게(색온도 올리기)' : '노랗게(색온도 내리기)'} 나와요`);
-  // 초점
-  const fe = get(s, 'fd') - 1 / sc.dist, af = Math.abs(fe);
-  add('초점', af <= 0.04 ? 15 : af <= 0.1 ? 9 : af <= 0.2 ? 4 : 0, 15, af <= 0.04,
-    af <= 0.04 ? '얼굴이 또렷' : `초점이 인물보다 ${fe > 0 ? '앞' : '뒤'}에 있어요 → 약 ${sc.dist.toFixed(1)}m 로`);
-  // 구도: 삼분할 8 · 크기/잘림 5 · 수평 5 · 앵글 2
-  const { G, Fr, roll } = geo, cx = (G.x + G.w / 2 - Fr.x) / Fr.w, hr = G.h / Fr.h;
+  const add = (name, mine, good, ok, why) => items.push({ name, mine, good, ok, why });
+  const d = meter(sc, s) - (sc.backlit ? 1 : 0);
+  add('노출', `노출계 ${meter(sc, s) > 0 ? '+' : ''}${meter(sc, s).toFixed(1)}`, sc.backlit ? '노출계 +1 쯤' : '노출계 0 근처', Math.abs(d) <= 0.35,
+    (sc.backlit ? '역광이면 배경이 밝아 노출계가 인물을 어둡게 잡아요. 노출계보다 +1 밝게 찍어야 얼굴이 맞아요. ' : '') +
+    (Math.abs(d) <= 0.35 ? '밝기가 딱 맞아요.' : d > 0 ? '지금은 밝아요 → 셔터를 빠르게 하거나 ISO를 낮추기.' : '지금은 어두워요 → 셔터를 느리게 하거나 ISO를 올리기.'));
+  const iso = get(s, 'iso'), mi = minIso(sc, s);
+  add('ISO', `${iso}`, `${mi} 쯤`, iso / mi > 0.78 && iso / mi < 1.27,
+    'ISO는 빛을 키우는 대신 노이즈가 생겨요. 셔터를 흔들리지 않는 한계까지 느리게 한 뒤, 모자란 밝기만 ISO로 채우면 가장 깨끗해요.');
+  const sh = get(s, 'sh'), hl = handLimit(s), lim = sc.motion ? Math.max(MOTION, hl) : hl;
+  add('셔터', `1/${sh}`, `1/${lim} 이상`, sh >= lim,
+    sc.motion ? '움직이는 사람(점프)은 1/500보다 빨라야 멈춰 찍혀요.' : `손에 들고 찍을 땐 줌 ${get(s, 'zoom')}x 기준 1/${hl}보다 빨라야 손떨림이 안 보여요. 줌할수록 더 빨라야 해요.`);
+  const dk = get(s, 'wb') - sc.K;
+  add('색온도', `${get(s, 'wb')}K`, `${sc.K}K (${sc.light})`, Math.abs(dk) <= 300,
+    `조명 색과 같은 숫자로 맞추면 흰 옷이 하얗게 나와요.${Math.abs(dk) > 300 ? (dk < 0 ? ' 지금은 숫자가 낮아 파랗게 나와요.' : ' 지금은 숫자가 높아 노랗게 나와요.') : ''}`);
+  const fd = get(s, 'fd');
+  add('초점', fd < 0.02 ? '∞' : `${(1 / fd).toFixed(1)}m`, `${sc.dist.toFixed(1)}m`, Math.abs(fd - 1 / sc.dist) <= 0.04,
+    '초점은 인물까지 거리에 맞춰요. 가까울수록, 줌할수록 초점이 얕아져서 조금만 어긋나도 흐려져요.');
+  const gz = goodZoom(sc), { G, Fr, roll } = geo;
   const inside = G.x >= Fr.x && G.y >= Fr.y && G.x + G.w <= Fr.x + Fr.w && G.y + G.h <= Fr.y + Fr.h;
-  const third = Math.min(Math.abs(cx - 1 / 3), Math.abs(cx - 2 / 3)) < 0.07, center = Math.abs(cx - 0.5) < 0.08;
-  const cs = (third ? 8 : center ? 4 : 1), size = !inside || hr > 0.95 ? 0 : hr < 0.45 ? 2 : 5;
-  const lv = Math.abs(roll) <= 1 ? 5 : Math.abs(roll) <= 3 ? 2 : 0, low = get(s, 'hgt')[0] < 1 ? 2 : 0;
-  const ctips = [];
-  if (!third) ctips.push(center ? '가운데보다 삼분할 선에' : '인물을 삼분할 선으로');
-  if (size === 0) ctips.push('잘렸어요 — 발끝까지 들어오게');
-  else if (size === 2) ctips.push('인물이 작아요 — 줌 올리기');
-  if (lv < 5) ctips.push(`수평 ${roll > 0 ? '+' : ''}${roll.toFixed(1)}° 기울어짐`);
-  if (!low) ctips.push('허리 아래에서 찍으면 다리가 길어 보여요');
-  add('구도', cs + size + lv + low, 20, !ctips.length, ctips.length ? ctips.join(' · ') : '삼분할 · 전신 · 수평 완벽');
-  const score = items.reduce((a, i) => a + i.s, 0);
-  return { score, items, notes: items.map(i => `${i.name} ${i.s}/${i.max}`),
-    react: score >= 85 ? '와 작가님이다!!' : score >= 60 ? '오 사진 좀 찍는데?' : score >= 30 ? '음… 설정 다시' : '이게 뭐야!' };
+  add('줌', `${get(s, 'zoom')}x`, `${gz}x`, get(s, 'zoom') === gz && inside,
+    `인물까지 약 ${sc.dist.toFixed(1)}m — 전신이 화면 높이의 절반~9할이 되게. 다가갈 수 없을 땐 줌을, 발끝이 잘리면 줌을 낮춰요.`);
+  const hg = get(s, 'hgt');
+  add('높이', hg[1], '로우 · 허리', hg[0] < 1, '전신은 허리 아래에서 살짝 올려 찍으면 다리가 길어 보여요. 눈높이에서 내려 찍으면 작아 보여요.');
+  const cx = (G.x + G.w / 2 - Fr.x) / Fr.w, third = Math.min(Math.abs(cx - 1 / 3), Math.abs(cx - 2 / 3)) < 0.07;
+  add('좌우', third ? '삼분할 선' : Math.abs(cx - 0.5) < 0.08 ? '가운데' : '어중간', '삼분할 선', third,
+    '인물을 격자의 세로줄(삼분할 선)에 두면 배경이 함께 살고 안정적으로 보여요.');
+  add('수평', `${roll > 0 ? '+' : ''}${roll.toFixed(1)}°`, '0° (수평계 초록)', Math.abs(roll) <= 1,
+    '바닥선과 건물이 기울면 어색해요. 화면 가운데 수평계가 초록이 될 때까지 맞춰요.');
+  return { items, ok: items.filter(i => i.ok).length };
 }
 
 // ---------- 후처리: 노출 · 색온도 · 노이즈 · 초점(깊이) · 흔들림 ----------

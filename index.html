@@ -146,9 +146,9 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 #proRes{z-index:60;overflow:auto;background:#0b0e1e;justify-content:flex-start;padding-top:44px}
 #proResImg{width:min(52vw,220px);border-radius:8px;box-shadow:0 4px 14px #0008}
 #proResList{width:100%;max-width:420px;display:flex;flex-direction:column;gap:6px;text-align:left}
-.ri{display:grid;grid-template-columns:70px 1fr 40px;gap:6px;align-items:center;background:#141a38;border-radius:8px;padding:6px 8px;font-size:12px}
-.ri .bar{height:8px;border-radius:4px;background:#0006;overflow:hidden} .ri .bar i{display:block;height:100%;background:#ffd34a}
-.ri.ok .bar i{background:#7dff8a} .ri b{text-align:right}
+.ri{display:grid;grid-template-columns:64px 1fr;gap:6px;align-items:center;background:#141a38;border-radius:8px;padding:6px 8px;font-size:12px}
+.ri .vs{font-size:11px;opacity:.9} .ri .vs b{color:#fff} .ri .vs b.g{color:#ffd34a} .ri.ok .vs b.g{color:#7dff8a}
+
 .ri .tp{grid-column:1/-1;font-size:11px;opacity:.85;line-height:1.45}
 .credit{position:fixed;right:6px;bottom:2px;font-size:9px;opacity:.45;z-index:11;font-family:system-ui;pointer-events:none}
 </style></head>
@@ -179,7 +179,7 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
   <div id="friend" hidden></div>
   <p style="font-size:13px;line-height:1.7;opacity:.9">카메라는 고정! 타이밍이 전부다.<br>미션 포즈 · 눈 뜬 순간 · 반짝이는 배경 · <b>행인 없이</b><br>셔터는 단 5장, 45초.</p>
   <button class="big" id="startBtn" disabled>시작하기</button>
-  <button id="proBtn" disabled style="font-size:13px;padding:8px 14px;border-radius:10px;background:#1b2246;border:2px solid #7d8cff">🧪 전문가 모드 (시험)<br><span style="font-size:10px;opacity:.75">ISO·셔터·색온도·초점·구도를 직접 맞춰 찍기</span></button>
+  <button id="proBtn" disabled style="font-size:13px;padding:8px 14px;border-radius:10px;background:#1b2246;border:2px solid #7d8cff">🧪 카메라 프로 모드 배우기 (시험)<br><span style="font-size:10px;opacity:.75">ISO·셔터·색온도·초점·구도가 뭔지, 언제 어떻게 맞추는지</span></button>
   <div id="loading" style="font-size:12px;opacity:.7"></div>
 </div>
 <div id="pick" class="overlay hidden">
@@ -211,14 +211,14 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
     <div id="proGuide" class="panel"></div>
     <div id="proSlider"><input type="range" id="proRange"><b id="proVal"></b></div>
     <div id="proChips"></div>
-    <div id="proCtl"><div id="proTip">시간 제한 없음<br>천천히 맞추고 찍기</div><button id="proShutter" aria-label="셔터"></button><button id="proQuit">그만하기</button></div>
+    <div id="proCtl"><div id="proTip">점수 없음 · 연습용<br>맞춰 보고 찍어 보기</div><button id="proShutter" aria-label="셔터"></button><button id="proQuit">그만하기</button></div>
   </div>
 </div>
 <div id="proRes" class="overlay hidden">
   <div class="logo" style="font-size:20px" id="proResTitle"></div>
   <img id="proResImg" alt="찍은 사진">
   <div id="proResList"></div>
-  <button class="big" id="proNext">다음 상황 ▶</button>
+  <div style="display:flex;gap:8px"><button id="proAgain" style="padding:10px 14px;border-radius:12px;background:#1b2246;border:2px solid #3a4580">↩ 다시 맞춰 보기</button><button class="big" id="proNext">다음 상황 ▶</button></div>
 </div>
 <div id="toast"></div>
 <div class="credit">3D by Polyfork (polyfork.dev) CC BY 4.0 · SFX OpenGameArt CC0 · BGM OpenTracks · Galmuri OFL</div>
