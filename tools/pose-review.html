@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>포즈 검수 (개발용)</title>
+<style>body{background:#111;color:#ccc;font:12px sans-serif;margin:0}#grid{display:grid;grid-template-columns:repeat(6,auto);gap:2px}
+.c{position:relative}.c img{display:block}.c b{position:absolute;left:3px;top:2px;color:#ff0;font:bold 12px sans-serif;text-shadow:0 0 2px #000,0 0 2px #000}</style></head>
+<body>
+<!-- 개발용: poses.js 의 모든 포즈를 기본 옷을 입힌 여친에게 걸어 정면·3/4 로 렌더한다. ?only=v,lookback 으로 골라 보기 -->
+<div id="grid"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Wardrobe, defaultOutfit } from '../outfit.js';
+import { POSES, CROUCH } from '../poses.js';
+const D2R = Math.PI / 180, q = new URLSearchParams(location.search);
+const SZ = +(q.get('s') || 200), renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(SZ, SZ * 1.3);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a3060);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x556677, 2.2)); const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(1, 2, 3); scene.add(key);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshLambertMaterial({ color: 0x555a70 })); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const cam = new THREE.PerspectiveCamera(30, 200 / 260, 0.1, 50);
+const gl = await new GLTFLoader().loadAsync('../assets/diner-waitress-60f6a1.glb');
+const model = gl.scene; const root = new THREE.Group(); root.add(model); scene.add(root);
+const bones = {}; model.traverse(o => { if (o.isBone && !bones[o.name]) bones[o.name] = o; if (o.isMesh) o.frustumCulled = false; });
+model.updateMatrixWorld(true);
+const ward = new Wardrobe(model, bones); await ward.apply(await defaultOutfit());
+const footY = bones.LeftFoot.getWorldPosition(new THREE.Vector3()).y;
+function pose(P) {
+  for (const [n, b] of Object.entries(bones)) if (!n.startsWith('Face_')) b.quaternion.identity();
+  for (const [n, [x, y, z]] of Object.entries(P.bones)) if (bones[n]) bones[n].quaternion.setFromEuler(new THREE.Euler(x * D2R, y * D2R, z * D2R));
+  root.rotation.set(0, (P.rootYaw || 0) * D2R, 0); root.position.y = 0; root.updateMatrixWorld(true);
+  let minY = Infinity; const v = new THREE.Vector3();
+  for (const n of ['LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase', 'LeftHand', 'RightHand', 'Head', 'LeftLeg', 'RightLeg']) minY = Math.min(minY, bones[n].getWorldPosition(v).y);
+  root.position.y = footY - minY + (P.air ? 0.45 : 0); root.updateMatrixWorld(true);
+}
+const list = Object.entries(POSES).concat([['crouch', { name: '도움닫기', ...CROUCH }]]).filter(([k]) => !q.get('only') || q.get('only').split(',').includes(k));
+const out = [];
+for (const [k, P] of list) {
+  pose(P);
+  for (const [ang, label] of [[0, '정면'], [35, '3/4']]) {
+    const a = ang * D2R, dist = 5.2 * +(q.get('d') || 1), ly = +(q.get('ly') || 0.95); cam.position.set(Math.sin(a) * dist, ly + 0.1, Math.cos(a) * dist); cam.lookAt(0, ly, 0);
+    renderer.render(scene, cam);
+    const d = document.createElement('div'); d.className = 'c';
+    d.innerHTML = `<img src="${renderer.domElement.toDataURL()}" style="width:${SZ}px;height:${SZ * 1.3}px"><b>${P.icon || ''} ${k} · ${P.name} · ${label}</b>`;
+    document.getElementById('grid').append(d);
+  }
+  out.push(k);
+}
+window.__done = out;
+</script>
+</body></html>

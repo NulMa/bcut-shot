@@ -182,6 +182,7 @@ class Director {
     if (Math.random() < 0.3) steps.push({ pose: 'stand', dur: 0.9, moveTo: [-0.42, -0.2, 0, 0.2, 0.42][Math.floor(Math.random() * 5)] });
     if (P.air) steps.push({ pose: 'crouch', dur: 0.4 }, { pose: id, dur: 0.85, jump: 0.9 }, { pose: 'crouch', dur: 0.22 }, { pose: 'stand', dur: 0.5 });
     else if (P.flip) steps.push({ pose: id, dur: 1.4 + Math.random() * 0.6 }, { pose: 'stand', dur: 0.6 });
+    else if (P.hold) steps.push({ pose: id, dur: P.hold[0] + Math.random() * (P.hold[1] - P.hold[0]) }, { pose: 'stand', dur: 0.5 });   // 잠깐 지나가는 포즈: 짧게 하고 바로 풀린다
     else steps.push({ pose: id, dur: 1.3 + Math.random() * 1.2 });
     this.queue = steps;
   }
