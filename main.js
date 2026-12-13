@@ -572,8 +572,8 @@ const lensV = () => 2 * Math.atan(18 / (26 * PRO.get(ps, 'zoom')));   // 세로 
 function proCam(W, H) {
   const vf = lensV();
   camera.fov = 2 * Math.atan(Math.tan(vf / 2) * H / frame.h) / D2R; camera.aspect = W / H;
-  const pan = PRO.get(ps, 'pan'), h = PRO.get(ps, 'hgt')[0];
-  camera.position.set(pan, h, sc.dist); camera.lookAt(pan, 0.85, 0); camera.rotateZ(proRoll() * D2R);
+  const pan = PRO.get(ps, 'pan'), h = PRO.get(ps, 'hgt');
+  camera.position.set(pan, h, sc.dist); camera.lookAt(pan, 0.85, 0); camera.rotateX(PRO.get(ps, 'tilt') * D2R); camera.rotateZ(proRoll() * D2R);
   camera.setViewOffset(W, H, W / 2 - frame.x, H / 2 - frame.y, W, H);
   camera.updateProjectionMatrix();
 }
@@ -640,13 +640,13 @@ function drawLevel() {
   ctx.rotate(a); ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(L, 0); ctx.stroke();
   ctx.restore();
 }
+// 찍은 사진만 보여 준다 (평가·점수 없음)
 function proShot() {
-  const img = capture(), r = PRO.reviewPro(sc, ps, { G: girl.screenRect(), Fr: F(), roll: proRoll() });
+  const img = capture();
   shots.push(1); flash = 1; sfx.play('shutter');
   state = 'proRes';
   $('proResImg').src = img;
-  $('proResTitle').textContent = r.ok === r.items.length ? '모든 설정이 이 상황에 맞아요 👍' : '이 상황에 알맞은 설정';
-  $('proResList').innerHTML = r.items.map(i => `<div class="ri ${i.ok ? 'ok' : ''}"><span class="nm">${i.ok ? '✅' : '💡'} ${i.name}</span><span class="vs">내 설정 <b>${i.mine}</b> · 알맞은 값 <b class="g">${i.good}</b></span><div class="tp">${i.why}</div></div>`).join('');
+  $('proResSet').textContent = PRO.CTRL.filter(c => !['pan', 'lvl', 'tilt'].includes(c.id)).map(c => `${c.name} ${c.fmt(PRO.val(c, ps[c.id]))}`).join(' · ');
   $('proRes').classList.remove('hidden');
 }
 $('proChips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sfx.play('click'); proSel(b.dataset.c); } });

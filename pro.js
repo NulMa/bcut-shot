@@ -11,7 +11,7 @@ const N2 = 1.8 * 1.8;   // 폰 메인 카메라 조리개 f/1.8
 export const ISO = [50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400];
 export const SHUT = [8000, 6400, 5000, 4000, 3200, 2500, 2000, 1600, 1250, 1000, 800, 640, 500, 400, 320, 250, 200, 160, 125, 100, 80, 60, 50, 40, 30, 25, 20, 15, 13, 10, 8, 6, 5, 4];   // 1/x 초
 export const ZOOM = [0.6, 1, 2, 3];
-export const HEIGHT = [[0.45, '로우'], [0.95, '허리'], [1.5, '눈높이']];
+const hName = v => v < 0.7 ? '로우' : v < 1.2 ? '허리' : v < 1.7 ? '눈높이' : '하이';
 const HAND = { 0.6: 8, 1: 15, 2: 30, 3: 60 };   // 손떨림 한계 1/x (손떨림 보정 포함, 줌할수록 엄격)
 const MOTION = 500;                              // 점프를 멈춰 찍는 셔터 1/x
 
@@ -22,7 +22,8 @@ export const CTRL = [
   { id: 'wb', name: '색온도', min: 2300, max: 8000, step: 100, def: 5500, fmt: v => `${v}K` },
   { id: 'fd', name: '초점', min: 0, max: 2.2, step: 0.01, def: 1 / 3, fmt: v => v < 0.02 ? '∞' : `${(1 / v).toFixed(1)}m` },
   { id: 'zoom', name: '줌', vals: ZOOM, def: 1, fmt: v => `${v}x` },
-  { id: 'hgt', name: '높이', vals: HEIGHT, def: 2, fmt: v => v[1] },
+  { id: 'hgt', name: '높이', min: 0.2, max: 2.0, step: 0.05, def: 1.5, fmt: v => `${v.toFixed(2)}m ${hName(v)}` },
+  { id: 'tilt', name: '위아래', min: -20, max: 20, step: 0.5, def: 0, fmt: v => v === 0 ? '0°' : `${v > 0 ? '↑' : '↓'} ${Math.abs(v)}°` },
   { id: 'pan', name: '좌우', min: -1.6, max: 1.6, step: 0.05, def: 0, fmt: v => v === 0 ? '가운데' : `${v > 0 ? '→' : '←'} ${Math.abs(v).toFixed(2)}m` },
   { id: 'lvl', name: '수평', min: -8, max: 8, step: 0.5, def: 0, fmt: v => `${v > 0 ? '+' : ''}${v}°` },
 ];
@@ -32,7 +33,8 @@ export const GUIDE = {
   wb: '조명 색에 맞춰야 흰 옷이 하얗게 나온다. 맑은 낮 5500K · 흐림 6500K · 눈 오는 날 6800K · 노을 3500K · 전구 3000K · LED 전광판 4500K · 창가 4800K. 숫자가 조명보다 낮으면 파랗게, 높으면 노랗게 나온다.',
   fd: '인물 얼굴이 또렷해질 때까지 돌린다. 인물까지 거리와 같게 맞추면 된다. 배경이 조금 흐려지는 건 정상 — 인물 사진 느낌.',
   zoom: '전신이면 인물이 화면 높이의 절반~9할. 멀면 2x·3x, 가까우면 1x·0.6x. 너무 크게 잡아 발끝을 자르지 않기.',
-  hgt: '전신은 허리 아래 높이에서 살짝 올려 찍으면 다리가 길어 보인다. 눈높이에서 내려 찍으면 키가 작아 보인다.',
+  hgt: '카메라를 드는 높이(5cm 단위). 카메라는 인물 허리 쪽을 향하므로 낮출수록 올려다보는 각도가 된다. 전신은 무릎~허리 높이(0.5~1m)에서 살짝 올려 찍으면 다리가 길어 보이고, 눈높이 이상에서 내려 찍으면 작아 보인다.',
+  tilt: '카메라를 위아래로 기울여 화면에 담기는 범위를 옮긴다. 하늘·장식을 더 넣고 싶으면 위로, 바닥을 줄이고 발끝을 화면 아래쪽 끝 가까이 두면 다리가 길어 보인다. 머리 위 여백이 너무 크지 않게.',
   pan: '인물을 화면 가운데보다 세로 삼분할 선(격자 세로줄)에 두면 배경이 살고 안정적이다.',
   lvl: '바닥선·건물이 기울면 어색하다. 화면 가운데 수평계가 초록이 될 때까지 맞추자.',
 };
@@ -123,46 +125,6 @@ export function effects(sc, s, pxPerM, frameH) {
     shake: new THREE.Vector2(Math.cos(sc.shakeDir), Math.sin(sc.shakeDir)).multiplyScalar(shakeLen),
     smotion: new THREE.Vector2(0, sc.motion ? Math.min(60, 2.5 * t * pxPerM) : 0),
   };
-}
-
-/** 이 상황에 맞는 줌: 전신이 프레임 높이의 7할 쯤 (발끝이 잘리지 않게) */
-export function goodZoom(sc) {
-  let best = 1, bd = 9;
-  for (const z of ZOOM) { const vf = 2 * Math.atan(18 / (26 * z)), r = 2.15 / (2 * sc.dist * Math.tan(vf / 2)); if (r < 0.9 && Math.abs(r - 0.7) < bd) { bd = Math.abs(r - 0.7); best = z; } }
-  return best;
-}
-/** 촬영 가이드 (점수 없음): 설정마다 내 값 · 이 상황에 맞는 값 · 왜 그런지 */
-export function reviewPro(sc, s, geo) {
-  const items = [];
-  const add = (name, mine, good, ok, why) => items.push({ name, mine, good, ok, why });
-  const d = meter(sc, s) - (sc.backlit ? 1 : 0);
-  add('노출', `노출계 ${meter(sc, s) > 0 ? '+' : ''}${meter(sc, s).toFixed(1)}`, sc.backlit ? '노출계 +1 쯤' : '노출계 0 근처', Math.abs(d) <= 0.35,
-    (sc.backlit ? '역광이면 배경이 밝아 노출계가 인물을 어둡게 잡아요. 노출계보다 +1 밝게 찍어야 얼굴이 맞아요. ' : '') +
-    (Math.abs(d) <= 0.35 ? '밝기가 딱 맞아요.' : d > 0 ? '지금은 밝아요 → 셔터를 빠르게 하거나 ISO를 낮추기.' : '지금은 어두워요 → 셔터를 느리게 하거나 ISO를 올리기.'));
-  const iso = get(s, 'iso'), mi = minIso(sc, s);
-  add('ISO', `${iso}`, `${mi} 쯤`, iso / mi > 0.78 && iso / mi < 1.27,
-    'ISO는 빛을 키우는 대신 노이즈가 생겨요. 셔터를 흔들리지 않는 한계까지 느리게 한 뒤, 모자란 밝기만 ISO로 채우면 가장 깨끗해요.');
-  const sh = get(s, 'sh'), hl = handLimit(s), lim = sc.motion ? Math.max(MOTION, hl) : hl;
-  add('셔터', `1/${sh}`, `1/${lim} 이상`, sh >= lim,
-    sc.motion ? '움직이는 사람(점프)은 1/500보다 빨라야 멈춰 찍혀요.' : `손에 들고 찍을 땐 줌 ${get(s, 'zoom')}x 기준 1/${hl}보다 빨라야 손떨림이 안 보여요. 줌할수록 더 빨라야 해요.`);
-  const dk = get(s, 'wb') - sc.K;
-  add('색온도', `${get(s, 'wb')}K`, `${sc.K}K (${sc.light})`, Math.abs(dk) <= 300,
-    `조명 색과 같은 숫자로 맞추면 흰 옷이 하얗게 나와요.${Math.abs(dk) > 300 ? (dk < 0 ? ' 지금은 숫자가 낮아 파랗게 나와요.' : ' 지금은 숫자가 높아 노랗게 나와요.') : ''}`);
-  const fd = get(s, 'fd');
-  add('초점', fd < 0.02 ? '∞' : `${(1 / fd).toFixed(1)}m`, `${sc.dist.toFixed(1)}m`, Math.abs(fd - 1 / sc.dist) <= 0.04,
-    '초점은 인물까지 거리에 맞춰요. 가까울수록, 줌할수록 초점이 얕아져서 조금만 어긋나도 흐려져요.');
-  const gz = goodZoom(sc), { G, Fr, roll } = geo;
-  const inside = G.x >= Fr.x && G.y >= Fr.y && G.x + G.w <= Fr.x + Fr.w && G.y + G.h <= Fr.y + Fr.h;
-  add('줌', `${get(s, 'zoom')}x`, `${gz}x`, get(s, 'zoom') === gz && inside,
-    `인물까지 약 ${sc.dist.toFixed(1)}m — 전신이 화면 높이의 절반~9할이 되게. 다가갈 수 없을 땐 줌을, 발끝이 잘리면 줌을 낮춰요.`);
-  const hg = get(s, 'hgt');
-  add('높이', hg[1], '로우 · 허리', hg[0] < 1, '전신은 허리 아래에서 살짝 올려 찍으면 다리가 길어 보여요. 눈높이에서 내려 찍으면 작아 보여요.');
-  const cx = (G.x + G.w / 2 - Fr.x) / Fr.w, third = Math.min(Math.abs(cx - 1 / 3), Math.abs(cx - 2 / 3)) < 0.07;
-  add('좌우', third ? '삼분할 선' : Math.abs(cx - 0.5) < 0.08 ? '가운데' : '어중간', '삼분할 선', third,
-    '인물을 격자의 세로줄(삼분할 선)에 두면 배경이 함께 살고 안정적으로 보여요.');
-  add('수평', `${roll > 0 ? '+' : ''}${roll.toFixed(1)}°`, '0° (수평계 초록)', Math.abs(roll) <= 1,
-    '바닥선과 건물이 기울면 어색해요. 화면 가운데 수평계가 초록이 될 때까지 맞춰요.');
-  return { items, ok: items.filter(i => i.ok).length };
 }
 
 // ---------- 후처리: 노출 · 색온도 · 노이즈 · 초점(깊이) · 흔들림 ----------

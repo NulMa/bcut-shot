@@ -131,9 +131,9 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 #proGuide b{color:#ffd34a}
 #proSlider{display:flex;align-items:center;gap:8px;margin-bottom:5px}
 #proSlider input{flex:1} #proVal{min-width:62px;text-align:right;color:#ffd34a}
-#proChips{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:6px}
+#proChips{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:6px}
 #proChips button{display:flex;flex-direction:column;align-items:center;padding:3px 2px;border-radius:8px;background:#1b2246;border:2px solid #3a4580;color:#fff;font-size:10px}
-#proChips button b{font-size:12px;color:#ffd34a;white-space:nowrap}
+#proChips button b{font-size:11px;color:#ffd34a;white-space:nowrap}
 #proChips button.on{border-color:#ffe07a;background:#3a3250}
 #proCtl{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
 #proShutter{width:64px;height:64px;border-radius:50%;background:#fff;border:5px solid #ffd34a;box-shadow:0 0 0 3px #0008;padding:0}
@@ -143,13 +143,11 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
   #proTop{right:auto;width:min(300px,38vw);top:calc(30px + env(safe-area-inset-top))}
   #proBot{left:auto;top:0;width:min(320px,42vw);overflow:auto;background:#000c;padding-right:calc(8px + env(safe-area-inset-right))}
 }
-#proRes{z-index:60;overflow:auto;background:#0b0e1e;justify-content:flex-start;padding-top:44px}
-#proResImg{width:min(52vw,220px);border-radius:8px;box-shadow:0 4px 14px #0008}
-#proResList{width:100%;max-width:420px;display:flex;flex-direction:column;gap:6px;text-align:left}
-.ri{display:grid;grid-template-columns:64px 1fr;gap:6px;align-items:center;background:#141a38;border-radius:8px;padding:6px 8px;font-size:12px}
-.ri .vs{font-size:11px;opacity:.9} .ri .vs b{color:#fff} .ri .vs b.g{color:#ffd34a} .ri.ok .vs b.g{color:#7dff8a}
+#proRes{z-index:60;overflow:auto;background:#0b0e1e;justify-content:center;gap:12px}
+#proResImg{width:min(78vw,360px);max-height:68vh;object-fit:contain;border-radius:8px;box-shadow:0 4px 14px #0008}
+#proRes button{white-space:nowrap} #proRes .big{font-size:18px;padding:12px 20px}
+#proResSet{font-size:11px;opacity:.75;max-width:360px;text-align:center;line-height:1.5}
 
-.ri .tp{grid-column:1/-1;font-size:11px;opacity:.85;line-height:1.45}
 .credit{position:fixed;right:6px;bottom:2px;font-size:9px;opacity:.45;z-index:11;font-family:system-ui;pointer-events:none}
 </style></head>
 <body>
@@ -215,9 +213,8 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
   </div>
 </div>
 <div id="proRes" class="overlay hidden">
-  <div class="logo" style="font-size:20px" id="proResTitle"></div>
   <img id="proResImg" alt="찍은 사진">
-  <div id="proResList"></div>
+  <div id="proResSet"></div>
   <div style="display:flex;gap:8px"><button id="proAgain" style="padding:10px 14px;border-radius:12px;background:#1b2246;border:2px solid #3a4580">↩ 다시 맞춰 보기</button><button class="big" id="proNext">다음 상황 ▶</button></div>
 </div>
 <div id="toast"></div>
