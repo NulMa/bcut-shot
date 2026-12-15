@@ -349,8 +349,8 @@ export function buildPlace(id, put) {
     const pl = new THREE.PointLight(0xffb060, 50, 30); pl.position.set(0, 9, -18); group.add(pl);
     const pl2 = new THREE.PointLight(0xffe0b0, 40, 30); pl2.position.set(0, 3, BACK + 4); group.add(pl2);   // 회랑 아래·끝 띠를 비추는 빛
     update = (t, k) => {
-      for (const s of stars) { s.rotation.y = t * 0.6 + s.userData.ph; s.material.color.setRGB(1, 0.72 + 0.08 * k, 0.22).multiplyScalar(0.5 + 1.2 * k); }   // 하얗게 날리지 않게 금색 유지
-      halo.material.size = 0.4 + 1.4 * k; halo.material.opacity = 0.05 + 0.45 * k;
+      for (const s of stars) { s.rotation.y = t * 0.6 + s.userData.ph; s.material.color.setRGB(1, 0.72 + 0.08 * k, 0.18).multiplyScalar(0.5 + 1.6 * k); }   // 하얗게 날리지 않게 금색 유지
+      halo.material.size = 0.4 + 2.2 * k; halo.material.opacity = 0.05 + 0.55 * k;
       for (const st of esc) st.offset.y = (t * 0.6) % 1;
       treeLights.material.color.setScalar(1.0 + 0.8 * k);
       pl.intensity = 45 + 60 * k;
