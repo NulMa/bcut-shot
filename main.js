@@ -9,7 +9,7 @@ import { PLACES, buildPlace } from './stages.js';
 import { sfx, mountSoundPanel } from '../shared/audio.js';
 import { TABS, EXTRAS, SKINS, SHAPES, FOCUS, Wardrobe, catalog, thumbUrl, defaultOutfit, randomOutfit } from './outfit.js';
 import * as PRO from './pro.js';
-import { Look, FILTERS } from './look.js';
+import { Look } from './look.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const params = new URLSearchParams(location.search);
@@ -41,7 +41,6 @@ renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const look = new Look(renderer, { ao: !LOW, samples: LOW ? 2 : 4 });
-look.filter = FILTERS.find(f => f.id === localStorage.getItem('p3-filter')) || FILTERS[0];
 renderer.domElement.id = 'gl';
 phone.prepend(renderer.domElement);
 const ui = $('c'), ctx = ui.getContext('2d');
@@ -79,7 +78,7 @@ const LIGHT0 = { hemiC: hemi.color.clone(), hemiG: hemi.groundColor.clone(), dir
 const frame = { x: 0, y: 0, w: 0, h: 0 };
 const region = { x: 0, y: 0, w: 0, h: 0 };   // 프레임이 놓일 수 있는 빈 영역 (모서리 장식 기준)
 function freeRegion(W, H) {
-  const top = rectIn($('topbar')), bot = rectIn($('bottom'));
+  const top = { bottom: rectIn($('mute')).bottom + 2, right: 0, height: $('hud').classList.contains('hidden') ? 0 : 1 }, bot = rectIn($('bottom'));
   if (state === 'dress') {   // 꾸미기: 옷 패널 위(가로면 왼쪽)의 빈 곳
     const p = rectIn($('dPanel'));
     return p.left > 10 ? { x: 8, y: 84, w: p.left - 16, h: H - 92 } : { x: 8, y: 84, w: W - 16, h: p.top - 90 };
@@ -266,6 +265,8 @@ function updateWalkers(dt) {
       if (w.stopT <= 0) { w.idle.fadeOut(0.25); w.walk.reset().fadeIn(0.25).play(); w.model.rotation.y = w.dirX * Math.PI / 2; }
     } else w.model.position.x += w.dirX * w.speed * dt;
     w.mixer.update(dt);
+    if (w.lineT > 0) w.lineT -= dt;
+    else if (w.near && !w.said && state === 'play' && Math.abs(w.model.position.x - girl.x) < 1.2) { w.said = true; if (Math.random() < 0.6) { w.line = pickL(WALKER_LINES); w.lineT = 1.4; } }
   }
   walkers = walkers.filter(w => { if (Math.abs(w.model.position.x) > w.hw + 0.5) { scene.remove(w.model); return false; } return true; });
 }
@@ -311,26 +312,38 @@ function crowd() {
 
 function judge() {
   const c = composition(), notes = []; let s = c.s;
-  if (c.grade === 'MISS') return { score: 0, notes: ['여친이 없어요…'], react: '어디 찍어?' };
-  notes.push(c.third ? '삼분할 +10' : c.grade === 'CUT' ? '잘림' : '구도 OK');
-  if (!girl.eyes) { s -= 25; notes.push('눈 감음! -25'); }
+  const N = (t, ok) => notes.push({ t, ok });
+  if (c.grade === 'MISS') return { score: 0, notes: [{ t: '여친이 프레임 밖', ok: false }], react: '어디 찍어?' };
+  N(c.third ? '구도 최고 (삼분할)' : c.grade === 'CUT' ? '몸이 잘림' : '구도 좋음', c.grade !== 'CUT');
+  if (!girl.eyes) { s -= 25; N('눈 감음', false); }
   const P = POSES[director.pose] || {};
   if (director.pose === mission) {
     const bonus = TIER_SCORE[P.tier];
     if (P.air) {
       const peak = 1 - Math.min(1, Math.abs(director.t / director.cur.dur - 0.5) * 2.5);
-      const b = Math.round(bonus * (0.5 + 0.5 * peak)); s += b; notes.push(`${P.name} +${b}${peak > 0.8 ? ' (최고점!)' : ''}`);
-    } else { s += bonus; notes.push(`${P.name} +${bonus}`); }
-  } else notes.push(`미션 아님 (${P.name || '준비 중'})`);
-  if (stage.active) { s += 20; notes.push(`${place.hlName} +20`); } else notes.push('배경 평범');
+      const b = Math.round(bonus * (0.5 + 0.5 * peak)); s += b; N(`포즈 ${P.name}${peak > 0.8 ? ' (최고점)' : ''}`, true);
+    } else { s += bonus; N(`포즈 ${P.name}`, true); }
+  } else N(`미션 포즈 아님`, false);
+  if (stage.active) { s += 20; N(`배경 ${place.hlName}`, true); } else N('배경 평범', false);
   const { bombs, block } = crowd();
-  if (block) { s -= 40; notes.push('행인이 가림!! -40'); }
-  else if (bombs) { s -= 15 * bombs; notes.push(`행인 ${bombs}명 -${15 * bombs}`); }
-  else { s += 10; notes.push('깨끗 +10'); }
+  if (block) { s -= 40; N('행인이 가림', false); }
+  else if (bombs) { s -= 15 * bombs; N(`행인 ${bombs}명 찍힘`, false); }
+  else { s += 10; N('행인 없음', true); }
   s = Math.max(0, Math.min(100, s));
-  const r = s >= 85 ? '와 인생샷이다!!' : s >= 60 ? '오 괜찮은데?' : s >= 30 ? '음… 다시' : '이게 뭐야!';
+  // 반응: 점수가 낮으면 가장 큰 실수를 콕 집어 말한다
+  const r = s >= 85 ? pickL(['와 인생샷이다!!', '이거 프사 할래!', '역시 자기야!']) : s >= 60 ? pickL(['오 괜찮은데?', '나쁘지 않네~'])
+    : !girl.eyes ? '나 방금 눈 감았잖아!' : block ? '아 저 사람 뭐야!' : director.pose !== mission ? '포즈 다 하고 찍어야지~'
+    : s >= 30 ? pickL(['음… 다시', '한 번만 더!']) : pickL(['이게 뭐야!', '완전 별로야…']);
   return { score: s, notes, react: r };
 }
+
+const pickL = a => a[Math.floor(Math.random() * a.length)];
+// 여자친구 재촉 대사 (한동안 셔터를 안 누를 때)
+const IDLE_LINES = ['자기야 뭐해?', '나 팔 아파~', '다리 아파…', '빨리 찍어!', '아직이야?', '웃는 거 힘들어…'];
+// 행인 한마디 (여자친구 앞을 지나갈 때)
+const WALKER_LINES = ['지나갈게요~', '죄송 ㅎㅎ', '잠깐만요~', '어 사진 찍어요?', '실례합니다~', '앗 미안해요!'];
+let idleT = 0;
+function say(text, sec = 1.6) { react = text; reactT = sec; }
 
 function capture() {
   const pr = renderer.getPixelRatio(), c = document.createElement('canvas');
@@ -340,6 +353,13 @@ function capture() {
 }
 
 // ---------- 카메라 앱 오버레이 (캔버스) ----------
+function bubble(text, cx, by, bg) {
+  ctx.font = '14px Galmuri11, sans-serif'; ctx.textAlign = 'center';
+  const tw = ctx.measureText(text).width + 14, th = 22, x0 = cx - tw / 2, y0 = by - th;
+  ctx.fillStyle = bg; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(x0, y0, tw, th, 8); ctx.moveTo(cx - 5, by); ctx.lineTo(cx, by + 6); ctx.lineTo(cx + 5, by); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#111'; ctx.fillText(text, cx, by - 6);
+}
 function corner(x, y, sx, sy, L) { ctx.beginPath(); ctx.moveTo(x, y + sy * L); ctx.lineTo(x, y); ctx.lineTo(x + sx * L, y); ctx.stroke(); }
 function drawUi() {
   ctx.clearRect(0, 0, innerWidth, innerHeight);
@@ -374,23 +394,40 @@ function drawUi() {
     corner(hp.x - s, hp.y - s, 1, 1, 9); corner(hp.x + s, hp.y - s, -1, 1, 9); corner(hp.x - s, hp.y + s, 1, -1, 9); corner(hp.x + s, hp.y + s, -1, -1, 9);
     // 포즈 아이콘 + 반응
     const G = girl.screenRect(), P = POSES[director.pose];
-    ctx.textAlign = 'center'; ctx.font = '24px sans-serif';
-    ctx.fillText(director.pose === 'crouch' ? '💨' : P.icon, G.x + G.w + 16, G.y + 20);
-    if (reactT > 0) { ctx.font = '16px Galmuri11, sans-serif'; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText(react, G.x + G.w / 2, G.y - 8); ctx.fillText(react, G.x + G.w / 2, G.y - 8); }
+    ctx.textAlign = 'center'; ctx.font = '34px sans-serif';
+    ctx.fillText(director.pose === 'crouch' ? '💨' : P.icon, G.x + G.w + 22, G.y + 30);
+    if (reactT > 0) bubble(react, G.x + G.w / 2, Math.max(y + 24, G.y - 10), '#fff');
   }
-  if (stage.active) { ctx.textAlign = 'center'; ctx.font = '14px Galmuri11'; ctx.fillStyle = '#ffe07a'; ctx.fillText(`✨ ${place.hlName}! 지금!`, frame.x, y + 22); }
+  for (const w of walkers) if (w.lineT > 0) { const R = rectOf(w.model, w.bones, 0.05); bubble(w.line, R.x + R.w / 2, Math.max(y + 24, R.y - 6), '#dfe6ff'); }
+  // 배경이 반짝이는 순간: 프레임 테두리가 금색으로 빛난다 (시선을 프레임 안에 둔 채로 알 수 있게)
+  if (stage.active) {
+    const a = 0.6 + 0.4 * Math.sin(performance.now() / 90);
+    ctx.save(); ctx.shadowColor = '#ffd34a'; ctx.shadowBlur = 18; ctx.strokeStyle = `rgba(255,211,74,${a})`; ctx.lineWidth = 6; ctx.strokeRect(x + 3, y + 3, w - 6, h - 6); ctx.restore();
+    ctx.textAlign = 'center'; ctx.font = '18px Galmuri11, sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.fillStyle = '#ffe07a';
+    ctx.strokeText(`${place.hlName}! 지금!`, frame.x, y + h - 16); ctx.fillText(`${place.hlName}! 지금!`, frame.x, y + h - 16);
+  }
   if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash})`; ctx.fillRect(0, 0, innerWidth, innerHeight); }
 }
 
+// 바뀐 값만 DOM 에 쓴다 (매 프레임 다시 쓰던 것 줄이기)
+const hudCache = {};
+function setTxt(id, txt, cls) {
+  const k = txt + '|' + (cls ?? ''); if (hudCache[id] === k) return; hudCache[id] = k;
+  const e = $(id); e.textContent = txt; if (cls !== undefined) e.className = cls;
+}
 function hud() {
-  $('timer').textContent = `⏳ ${Math.max(0, Math.ceil(TIME - t))}초`;
-  $('shotN').textContent = `${FILM - film}/${FILM}`;
-  $('film').innerHTML = Array.from({ length: FILM }, (_, i) => `<span class="${i < FILM - film ? 'used' : ''}"></span>`).join('');
+  setTxt('timer', `${Math.max(0, Math.ceil(TIME - t))}초`, TIME - t <= 10 ? 'panel bad' : 'panel');
+  setTxt('shotN', `${FILM - film}/${FILM}`);
+  if (hudCache.film !== film) { hudCache.film = film; $('film').innerHTML = Array.from({ length: FILM }, (_, i) => `<span class="${i < FILM - film ? 'used' : ''}"></span>`).join(''); }
   const c = composition();
-  $('comp').textContent = c.grade; $('comp').className = c.cls;
+  setTxt('comp', c.grade, c.cls);
   const cr = crowd(); live = { ...live, ...cr };
-  const lv = cr.block ? ['HIGH ●', 'bad'] : cr.bombs >= 2 ? ['HIGH ●', 'bad'] : cr.bombs === 1 ? ['MID ●', 'mid'] : ['LOW ●', 'good'];
-  $('crowd').textContent = lv[0]; $('crowd').className = lv[1];
+  const lv = cr.block ? ['가림!', 'bad'] : cr.bombs >= 2 ? ['많음', 'bad'] : cr.bombs === 1 ? ['1명', 'mid'] : ['없음', 'good'];
+  setTxt('crowd', lv[0], lv[1]);
+  // 배경 상태: 대기 → 곧 → 지금! (칩 자체가 빛난다)
+  const st = stage.active ? 'on' : stage.soon ? 'soon' : '';
+  setTxt('bgSt', st === 'on' ? '지금!' : st === 'soon' ? '곧!' : '대기');
+  if (hudCache.bg !== st) { hudCache.bg = st; $('bgChip').className = 'panel ' + st; }
 }
 
 // ---------- 흐름 ----------
@@ -405,7 +442,7 @@ function setPlace(i) {
 function begin() {
   if (mode === 'pro') return beginPro();
   for (const w of walkers) scene.remove(w.model);
-  walkers = []; t = 0; film = FILM; shots = []; spawnT = 1; stage.reset();
+  walkers = []; t = 0; film = FILM; shots = []; spawnT = 1; stage.reset(); idleT = 0; reactT = 0;
   $('strip').innerHTML = '';
   newMission(); state = 'play';
   for (const id of ['title', 'pick', 'end']) $(id).classList.add('hidden');
@@ -423,14 +460,30 @@ function end() {
   const gal = $('gallery'); gal.innerHTML = '';
   shots.forEach((s, i) => {
     const d = document.createElement('div'); if (i === best) d.className = 'best';
-    d.innerHTML = `<img src="${s.img}"><b>${s.score}점</b><br>${s.notes.join(' · ')}`;
+    d.innerHTML = `<img src="${s.img}"><b>${s.score}점</b>`;
+    d.onclick = () => openViewer(i);
     gal.appendChild(d);
   });
+  $('galTip').hidden = !shots.length;
   $('end').classList.remove('hidden');
   sfx.play('clear');
   lastResult = { best: shots[best], total, shots: [...shots] };
   $('card').src = ''; makeCard(lastResult).then(url => { $('card').src = url; });
 }
+
+// 찍은 사진 크게 보기: 왜 이 점수인지 좋음(초록)/아쉬움(빨강)으로
+let vIdx = 0;
+function openViewer(i) {
+  vIdx = (i + shots.length) % shots.length; const s = shots[vIdx];
+  $('vImg').src = s.img; $('vScore').textContent = `${vIdx + 1}번째 사진 · ${s.score}점`;
+  $('vTags').innerHTML = s.notes.map(n => `<span class="${n.ok ? 'good' : 'bad'}">${n.ok ? '좋음' : '아쉬움'} · ${n.t}</span>`).join('');
+  $('vPrev').hidden = $('vNext').hidden = shots.length < 2;
+  $('viewer').classList.remove('hidden'); sfx.play('click');
+}
+$('vClose').onclick = () => $('viewer').classList.add('hidden');
+$('vPrev').onclick = () => openViewer(vIdx - 1);
+$('vNext').onclick = () => openViewer(vIdx + 1);
+$('vImg').onclick = () => $('viewer').classList.add('hidden');
 
 // ---------- 결과 카드 (C-5): 이미지로 저장 + 링크 공유 ----------
 let lastResult = null;
@@ -440,7 +493,7 @@ async function makeCard({ best, total, shots: list }) {
   const W = 720, H = 1180, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#1b2250'); bg.addColorStop(1, '#0b0e1e'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-  g.textAlign = 'center'; g.fillStyle = '#ff9ec4'; g.font = '44px Galmuri14, Galmuri11, sans-serif'; g.fillText('📸 삐끗하면 B컷', W / 2, 70);
+  g.textAlign = 'center'; g.fillStyle = '#ff9ec4'; g.font = '44px Galmuri14, Galmuri11, sans-serif'; g.fillText('삐끗하면 B컷', W / 2, 70);
   g.fillStyle = '#fff'; g.font = '22px Galmuri11, sans-serif'; g.fillText(place.name, W / 2, 108);
   // 베스트 컷 (폴라로이드)
   const pw = 480, ph = 640, px = (W - pw) / 2, py = 136;
@@ -490,25 +543,15 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add
 }
 function saveBest(v) { const k = `p3-best-${place.id}`, b = Math.max(v, +(localStorage.getItem(k) || 0)); localStorage.setItem(k, b); return b; }
 
-function renderFilters() {
-  $('filters').innerHTML = FILTERS.map(f => `<button data-f="${f.id}" class="${f === look.filter ? 'sel' : ''}">${f.icon}<span>${f.name}</span></button>`).join('');
-}
-$('filters').addEventListener('click', e => {
-  const b = e.target.closest('[data-f]'); if (!b) return;
-  sfx.play('select'); look.filter = FILTERS.find(f => f.id === b.dataset.f); localStorage.setItem('p3-filter', look.filter.id); renderFilters();
-  const st = state; state = 'thumbs'; layout(); makeThumbs(); state = st;   // 장소 미리 보기에도 필터 반영
-  [...$('places').children].forEach((c, i) => c.querySelector('img').src = built[PLACES[i].id].thumb);
-});
 function showPick() {
   const st = state; state = 'thumbs'; layout(); makeThumbs(); state = st;
   $('places').innerHTML = '';
   PLACES.forEach((p, i) => {
     const b = document.createElement('button'); b.className = 'place' + (i === placeIdx ? ' sel' : '');
-    b.innerHTML = `<img src="${built[p.id].thumb}"><span class="nm">${p.name}</span><span class="lv">${p.lv}</span><span style="font-size:10px;opacity:.7">${p.ref}</span>`;
+    b.innerHTML = `<img src="${built[p.id].thumb}"><span class="nm">${p.name}</span><span class="lv">${p.lv}</span><span class="tip">${p.tip}</span>`;
     b.onclick = () => { sfx.play('select'); placeIdx = i; [...$('places').children].forEach((c, j) => c.classList.toggle('sel', j === i)); };
     $('places').appendChild(b);
   });
-  renderFilters();
   for (const id of ['title', 'end']) $(id).classList.add('hidden');
   $('pick').classList.remove('hidden');
 }
@@ -591,7 +634,7 @@ $('dColors').addEventListener('input', e => { if (e.target.dataset.k) { girl.war
 $('dColors').addEventListener('click', async e => { if (e.target.id === 'dColReset') { await girl.ward.resetColors(dTab); saveOutfit(); renderColors(); } });
 $('dRand').onclick = async () => { sfx.play('click'); await girl.ward.apply(await randomOutfit()); saveOutfit(); renderGrid(); };
 $('dReset').onclick = async () => { sfx.play('click'); await girl.ward.apply(await defaultOutfit()); saveOutfit(); renderGrid(); };
-$('dZoom').onclick = () => { dZoom = !dZoom; $('dZoom').textContent = dZoom ? '🔍 부위 확대 켬' : '🔍 전신 보기'; sfx.play('click'); };
+$('dZoom').onclick = () => { dZoom = !dZoom; $('dZoom').textContent = dZoom ? '부위 확대 켬' : '전신 보기'; sfx.play('click'); };
 $('dDone').onclick = () => { sfx.play('click'); $('dress').classList.add('hidden'); girl.yawT = 0; girl.setPose(POSES.stand.bones); if (mode === 'pro') beginPro(); else showPick(); };
 // 드래그로 돌려 보기
 let dragX = null;
@@ -704,6 +747,20 @@ $('goBtn').onclick = () => { sfx.play('click'); setPlace(placeIdx); begin(); };
 $('retry').onclick = () => begin();
 $('change').onclick = () => showPick();
 mountSoundPanel($('mute'));
+const backA = document.querySelector('.back');
+function goBack() {
+  sfx.play('click');
+  if (!$('viewer').classList.contains('hidden')) { $('viewer').classList.add('hidden'); return; }
+  if (!$('pick').classList.contains('hidden')) showDress();
+  else if (!$('end').classList.contains('hidden')) { $('end').classList.add('hidden'); showPick(); }
+  else if (mode === 'pro' && state !== 'dress') { restoreNormal(); state = 'ready'; $('title').classList.remove('hidden'); }
+  else if (!$('dress').classList.contains('hidden')) { $('dress').classList.add('hidden'); girl.yawT = 0; girl.setPose(POSES.stand.bones); state = 'ready'; if (mode === 'pro') restoreNormal(); $('title').classList.remove('hidden'); }
+  else if (state === 'play') { for (const w of walkers) scene.remove(w.model); walkers = []; $('hud').classList.add('hidden'); state = 'ready'; showPick(); }
+  layout(); syncBack();
+}
+function syncBack() { backA.textContent = !$('title').classList.contains('hidden') ? '← 목록' : '← 뒤로'; }
+backA.addEventListener('click', e => { if (backA.textContent === '← 목록') return; e.preventDefault(); goBack(); });
+setInterval(syncBack, 300);
 
 // 인물 사진 배경 흐림의 초점: 카메라에서 여자친구 머리까지 거리
 const _hp = new THREE.Vector3();
@@ -729,6 +786,7 @@ function loop() {
     spawnT -= dt;
     if (spawnT <= 0) { spawnWalker(); spawnT = place.spawn[0] + Math.random() * (place.spawn[1] - place.spawn[0]); }
     hud();
+    if ((idleT += dt) > 7) { idleT = 2.5; say(pickL(IDLE_LINES), 1.8); }
   }
   if (state === 'dress') { girl.update(dt); dressCam(1 - Math.exp(-6 * dt)); camera.updateProjectionMatrix(); }
   else if (director) director.update(dt, state === 'play' ? mission : null);
@@ -742,11 +800,11 @@ function loop() {
     pendingShot = false; film--;
     const img = capture(), r = judge();
     shots.push({ img, ...r });
-    react = r.react; reactT = 1.4; flash = 1;
+    say(r.react, 1.6); flash = 1; idleT = 0;
     sfx.play('shutter');
     $('strip').insertAdjacentHTML('afterbegin', `<img src="${img}" title="${r.score}점">`);
     while ($('strip').children.length > 3) $('strip').lastChild.remove();
-    $('hint').textContent = `${r.score}점 · ${r.notes.join(' · ')}`;
+    $('hint').textContent = `${r.score}점 · ${r.notes.map(n => n.t).join(' · ')}`;
     if (r.score >= 60) newMission();
   }
   flash = Math.max(0, flash - dt * 4);
