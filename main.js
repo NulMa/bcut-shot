@@ -19,7 +19,9 @@ const D2R = Math.PI / 180;
 const GF_ID = 'diner-waitress-60f6a1';
 const WALKER_IDS = ['slot-tourist-08b37d', 'skate-filmer-b9d393', 'hiker-visitor-d10aa5', 'family-road-tripper-247570', 'passenger-ac425a', 'salaryman-commuter-4170c1'];
 const PROP_IDS = ['village-christmas-tree-54277a', 'christmas-market-stall-e0ebe9', 'hot-cocoa-stand-884f36', 'candy-cane-arch-c17ce3', 'garland-lamp-post-af02f0',
-  'carousel-39cbc8', 'front-yard-fir-tree-0a278d', 'wrapped-present-pile-b2ddd9', 'library-book-stack-double-ce8d7f', 'alcove-bookcase-83894d', 'department-store-ffbd58'];
+  'carousel-39cbc8', 'front-yard-fir-tree-0a278d', 'wrapped-present-pile-b2ddd9', 'library-book-stack-double-ce8d7f', 'alcove-bookcase-83894d', 'department-store-ffbd58',
+  'christmas-lights-shop-62612d', 'main-street-storefront-4eb8f7', 'corner-shop-5aec8c', 'cafe-storefront-unit-443728', 'skate-shop-bce146', 'street-oil-lamp-d246ea',
+  'reading-table-lit-lamps-efeb3e', 'city-taxi-eefa91', 'low-floor-city-bus-c64301', 'bus-stop-shelter-3355c2', 'avenue-street-light-b7000e'];
 const $ = id => document.getElementById(id);
 // 화면 크기 = #phone 크기 (PC 에서는 가운데 세로 화면, 휴대폰에서는 전체 화면). 전역 innerWidth/innerHeight 를 가린다
 const phone = $('phone');
@@ -292,12 +294,12 @@ function newMission() {
 
 function composition() {
   const Fr = F(), G = girl.screenRect();
-  if (!overlap(Fr, G)) return { grade: 'MISS', cls: 'bad', s: 0 };
-  if (!inside(G, Fr)) return { grade: 'CUT', cls: 'bad', s: 5 };
+  if (!overlap(Fr, G)) return { grade: 'MISS', label: '없음', cls: 'bad', s: 0 };
+  if (!inside(G, Fr)) return { grade: 'CUT', label: '잘림', cls: 'bad', s: 5 };
   const cx = G.x + G.w / 2;
   const third = Math.abs(cx - (Fr.x + Fr.w / 3)) < Fr.w * 0.06 || Math.abs(cx - (Fr.x + Fr.w * 2 / 3)) < Fr.w * 0.06;
   const center = Math.abs(cx - (Fr.x + Fr.w / 2)) < Fr.w * 0.08;
-  return third ? { grade: 'PERFECT ✨', cls: 'good', s: 35, third: true } : center ? { grade: 'GOOD', cls: 'mid', s: 28 } : { grade: 'OK', cls: 'mid', s: 25 };
+  return third ? { grade: 'PERFECT', label: '최고', cls: 'good', s: 35, third: true } : center ? { grade: 'GOOD', label: '좋음', cls: 'mid', s: 28 } : { grade: 'OK', label: '보통', cls: 'mid', s: 25 };
 }
 function crowd() {
   const Fr = F(), G = girl.screenRect();
@@ -420,7 +422,7 @@ function hud() {
   setTxt('shotN', `${FILM - film}/${FILM}`);
   if (hudCache.film !== film) { hudCache.film = film; $('film').innerHTML = Array.from({ length: FILM }, (_, i) => `<span class="${i < FILM - film ? 'used' : ''}"></span>`).join(''); }
   const c = composition();
-  setTxt('comp', c.grade, c.cls);
+  setTxt('comp', c.label, c.cls);
   const cr = crowd(); live = { ...live, ...cr };
   const lv = cr.block ? ['가림!', 'bad'] : cr.bombs >= 2 ? ['많음', 'bad'] : cr.bombs === 1 ? ['1명', 'mid'] : ['없음', 'good'];
   setTxt('crowd', lv[0], lv[1]);
