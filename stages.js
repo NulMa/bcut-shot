@@ -251,77 +251,109 @@ export function buildPlace(id, put) {
   }
 
   if (id === 'library') {
-    // 모티브: 강남 몰 한가운데 13 m 서가로 둘러싼 도서관 + 유리 천장 + 대형 트리와 크리스마스 부스
-    floor(group, 'wood', 80, 70, 0, -20, 2.4);
-    const BW = 36, BZ = -28, SX = 15;
-    // 맨 아랫단만 실제 책장 모델(가까이 보이는 질감), 위 단들은 그림 벽
-    const ms = [];
-    for (let i = 0; i < BW / 2; i++) ms.push(TR(-BW / 2 + 1 + i * 2, 0, BZ));
-    for (const side of [-1, 1]) for (let i = 0; i < 11; i++) ms.push(TR(side * SX, 0, -5 - i * 2, -side * Math.PI / 2));
-    inst('library-book-stack-double-ce8d7f', ms, false);
-    bookWall(group, BW, 12, 0, 1.85, BZ - 0.3);
-    for (const side of [-1, 1]) bookWall(group, 24, 12, side * (SX + 0.3), 1.85, -15.5, -side * Math.PI / 2);
-    // 층 난간 + 난간 전구
-    const rail = new THREE.MeshLambertMaterial({ color: 0x3a2416 }), rp = [], rc = [];
-    for (const y of [4.6, 9.2]) {
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(BW, 0.3, 1.4), rail); slab.position.set(0, y, BZ + 0.8); group.add(slab);
-      for (const side of [-1, 1]) { const s2 = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.3, 24), rail); s2.position.set(side * (SX - 0.8), y, -15.5); group.add(s2); }
-      strand(rp, rc, [-BW / 2, y + 0.2, BZ + 1.5], [BW / 2, y + 0.2, BZ + 1.5], 120, 0, [1, 0.8, 0.45]);
-      for (const side of [-1, 1]) strand(rp, rc, [side * (SX - 1.5), y + 0.2, -4], [side * (SX - 1.5), y + 0.2, BZ + 1], 70, 0, [1, 0.8, 0.45]);
-    }
-    group.add(bulbs(rp, rc, 0.22, 1.8));
-    // 서가 위: 아치 유리 천장 (밤이라 푸르스름한 빛)
-    const upper = new THREE.Mesh(new THREE.PlaneGeometry(BW, 12), new THREE.MeshLambertMaterial({ color: 0x2a1c14 })); upper.position.set(0, 13.85 + 6, BZ - 0.4); group.add(upper);
-    const glass = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 0.35, 0.6) });
-    for (let i = 0; i < 6; i++) { const w = new THREE.Mesh(new THREE.PlaneGeometry(4, 9), glass); w.position.set(-15 + i * 6, 19, BZ - 0.3); group.add(w);
-      const arch = new THREE.Mesh(new THREE.CircleGeometry(2, 12, 0, Math.PI), glass); arch.position.set(-15 + i * 6, 23.5, BZ - 0.3); group.add(arch); }
-    // 중간: 열람 테이블·부스·트리
-    for (const [x, z] of [[-7, -8], [-7.5, -11.5], [11, -8.5]]) P('reading-table-lit-lamps-efeb3e', x, z);
-    for (const x of [-10, 11]) P('alcove-bookcase-83894d', x, -6, 0);
-    P('christmas-market-stall-e0ebe9', -9, -17, 0.4); P('christmas-market-stall-e0ebe9', 11.5, -14, -0.6);
-    // 상징 글자: 책장 벽 위 큰 금색 글자 (에스컬레이터 위쪽)
-    add(letters('달마당 도서관', 13, 2.4, '#ffd36a'), 5.5, 11.2, BZ + 0.9);
-    // 에스컬레이터 한 쌍: 바닥에서 위층 난간(높이 9.2, 책장 앞)까지 약 30°. 계단 무늬가 흐른다
+    // 모티브: 강남 몰 지하 도서관 — 지하층 바닥 + 둘레 1층 회랑(두꺼운 크림색 바닥 끝·둥근 하부등·유리 난간),
+    // 지하에서 솟은 둥근 책장 탑(13 m) 꼭대기 앞에 이름 글자, 탑 옆으로 지하→1층 에스컬레이터, 위로 큰 창과 격자 유리 지붕
+    floor(group, 'wood', 60, 60, 0, -20, 2.4);
+    const cream = new THREE.MeshLambertMaterial({ color: 0xe6d8bc, emissive: 0x3a3020 }), MZ = 6, BACK = -29, SIDE = 14;
+    // 1층 회랑 (ㄷ자): 바닥판 + 앞 끝 두꺼운 띠 + 유리 난간
+    const slab = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.8, d), cream); m.position.set(x, MZ - 0.9, z); m.receiveShadow = true; group.add(m); };
+    slab(2 * SIDE + 12, 8, 0, BACK - 4);                              // 뒤
+    for (const sd of [-1, 1]) slab(6, 30, sd * (SIDE + 3), BACK + 11);  // 양옆
+    const glassM = new THREE.MeshBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
+    const railTop = new THREE.MeshLambertMaterial({ color: 0x8a8f98 });
+    const dl = [], dc = [];   // 회랑 아래 둥근 하부등
+    const edge = (x0, z0, x1, z1) => {
+      const L = Math.hypot(x1 - x0, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ry = Math.atan2(-(z1 - z0), x1 - x0);
+      const g = new THREE.Mesh(new THREE.PlaneGeometry(L, 1.1), glassM); g.position.set(cx, MZ + 0.55, cz); g.rotation.y = ry; group.add(g);
+      const r = new THREE.Mesh(new THREE.BoxGeometry(L, 0.08, 0.08), railTop); r.position.set(cx, MZ + 1.1, cz); r.rotation.y = ry; group.add(r);
+      for (let i = 0; i <= L / 2.2; i++) { const u = i / (L / 2.2); dl.push([x0 + (x1 - x0) * u, MZ - 1.85, z0 + (z1 - z0) * u]); dc.push([1, 0.9, 0.7]); }
+      for (let i = 0; i <= L / 0.8; i++) { const u = i / (L / 0.8); dl.push([x0 + (x1 - x0) * u, MZ + 1.12, z0 + (z1 - z0) * u]); dc.push([1, 0.8, 0.5]); }
+    };
+    edge(-SIDE, BACK, SIDE, BACK); edge(-SIDE, BACK, -SIDE, -2); edge(SIDE, BACK, SIDE, -2);
+    group.add(bulbs(dl, dc, 0.3, 2.0));
+    // 회랑 위 사람들 (난간에 기대 내려다봄): 실루엣 판
+    { const pm = new THREE.MeshLambertMaterial({ color: 0x4a3a36 });
+      for (let i = 0; i < 14; i++) { const x = -SIDE + 1 + Math.random() * (2 * SIDE - 2); if (Math.abs(x - 3.2) < 2) continue;
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.2, 0.3), pm); b.position.set(x, MZ + 0.6, BACK - 0.6 - Math.random() * 2); group.add(b);
+        const h = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.28), new THREE.MeshLambertMaterial({ color: 0xd8b090 })); h.position.set(x, MZ + 1.37, b.position.z); group.add(h); } }
+    // 지하층 벽(회랑 아래): 책장 + 1층: 낮은 책장·가게 불빛, 그 위 큰 창
+    bookWall(group, 2 * SIDE + 12, MZ - 1.4, 0, 0, BACK - 7.9);
+    for (const sd of [-1, 1]) bookWall(group, 30, MZ - 1.4, sd * (SIDE + 5.9), 0, BACK + 11, -sd * Math.PI / 2);
+    bookWall(group, 2 * SIDE + 12, 2.6, 0, MZ, BACK - 7.9);
+    for (const sd of [-1, 1]) bookWall(group, 30, 2.6, sd * (SIDE + 5.9), MZ, BACK + 11, -sd * Math.PI / 2);
+    const winTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
+      g.fillStyle = '#16233c'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#c8ccd4'; g.fillRect(0, 0, 64, 3); g.fillRect(0, 0, 3, 64);
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    const win = (w, h, x, y, z, ry = 0) => { const t = winTex.clone(); t.needsUpdate = true; t.repeat.set(w / 3, h / 3); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t })); m.position.set(x, y + h / 2, z); m.rotation.y = ry; group.add(m); };
+    win(2 * SIDE + 12, 12, 0, MZ + 2.6, BACK - 7.95);
+    for (const sd of [-1, 1]) win(30, 12, sd * (SIDE + 5.95), MZ + 2.6, BACK + 11, -sd * Math.PI / 2);
+    { const t = winTex.clone(); t.needsUpdate = true; t.repeat.set(16, 12); const roof = new THREE.Mesh(new THREE.PlaneGeometry(48, 44), new THREE.MeshBasicMaterial({ map: t })); roof.rotation.x = Math.PI / 2; roof.position.set(0, 20.6, -20); group.add(roof); }
+    // 둥근 책장 탑: 둘레를 책장 그림으로 감싼 원기둥형 (지하에서 13 m)
+    const towerOf = (x, z, w, d, h) => {
+      const r = Math.min(w, d) / 2 - 0.01, p = []; let s = 0, prev = null;
+      const push = (px, pz, nx, nz) => { if (prev) s += Math.hypot(px - prev.x, pz - prev.z); prev = { x: px, z: pz, nx, nz, s }; p.push(prev); };
+      const hw = w / 2 - r, hd = d / 2 - r;
+      const arc = (cx, cz, a0) => { for (let i = 0; i <= 8; i++) { const a = a0 + i / 8 * Math.PI / 2; push(cx + Math.cos(a) * r, cz + Math.sin(a) * r, Math.cos(a), Math.sin(a)); } };
+      arc(hw, hd, 0); arc(-hw, hd, Math.PI / 2); arc(-hw, -hd, Math.PI); arc(hw, -hd, Math.PI * 1.5); push(hw + r, hd, 1, 0);
+      const t = bookTex(); t.repeat.set(s / 2, h / 1.85);
+      const m = ribbon(p.map(q => ({ ...q, z: -q.z, nz: -q.nz })), 0, h, new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }));
+      m.position.set(x, 0, z); group.add(m);
+      const sh = new THREE.Shape(); p.forEach((q, i) => sh[i ? 'lineTo' : 'moveTo'](q.x, q.z));
+      const cap = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshLambertMaterial({ color: 0x5a3820 })); cap.rotation.x = -Math.PI / 2; cap.position.set(x, h, z); group.add(cap);
+    };
+    towerOf(6.8, -23.5, 6.4, 5.4, 13);     // 주 탑 (에스컬레이터 옆, 이름 글자)
+    towerOf(-12, -21, 4.6, 4.6, 13);      // 왼쪽 탑
+    add(letters('달마당 도서관', 6.4, 1.25, '#fff0c4', 1.6), 6.8, 11.7, -23.5 + 2.76);
+    // 에스컬레이터 한 쌍: 지하 바닥 → 1층 회랑 끝(높이 6) 약 30°. 위 끝은 회랑 바닥 끝 띠 속으로, 아래 끝은 바닥 승강판으로 마감
     const stepTex = (() => { const c = document.createElement('canvas'); c.width = 16; c.height = 64; const g = c.getContext('2d');
       for (let i = 0; i < 8; i++) { g.fillStyle = '#9aa0a8'; g.fillRect(0, i * 8, 16, 6); g.fillStyle = '#3a3e46'; g.fillRect(0, i * 8 + 6, 16, 2); }
       const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
-    const esc = [], rise = 9.2, z1 = BZ + 1.6, z0 = z1 + rise / Math.tan(30 * Math.PI / 180), run = z0 - z1, len = Math.hypot(run, rise), ang = Math.atan2(rise, run);
-    stepTex.repeat.set(1, len / 0.4 / 8);
-    const truss = new THREE.MeshLambertMaterial({ color: 0xc8ccd4 }), glassM = new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.22, depthWrite: false });
+    const esc = [], rise = MZ, z1 = BACK + 0.4, z0 = z1 + rise / Math.tan(30 * Math.PI / 180), run = z0 - z1, len = Math.hypot(run, rise), ang = Math.atan2(rise, run);
+    stepTex.repeat.set(1, len / 0.4 / 8); esc.push(stepTex);
+    const steel = new THREE.MeshLambertMaterial({ color: 0xd0d4da }), dark = new THREE.MeshLambertMaterial({ color: 0x2a2d33 });
     const hp = [], hc = [];
-    for (const ex of [4.4, 6.2]) {
-      const g = new THREE.Group(); g.position.set(ex, rise / 2, (z0 + z1) / 2); g.rotation.x = ang; group.add(g);   // 길이 방향 = -z, 기울기만큼 위로
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.7, len), truss); body.position.y = -0.4; body.castShadow = true; g.add(body);
+    for (const ex of [2.4, 3.9]) {   // 인물(가운데)에 가리지 않게 오른쪽
+      const g = new THREE.Group(); g.position.set(ex, rise / 2, (z0 + z1) / 2); g.rotation.x = ang; group.add(g);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, len), steel); body.position.y = -0.5; body.castShadow = true; g.add(body);
       const steps = new THREE.Mesh(new THREE.PlaneGeometry(1.0, len), new THREE.MeshLambertMaterial({ map: stepTex })); steps.rotation.x = -Math.PI / 2; steps.position.y = -0.04; g.add(steps);
-      for (const sx of [-0.6, 0.6]) { const gl = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.9), glassM); gl.rotation.y = Math.PI / 2; gl.position.set(sx, 0.45, 0); g.add(gl); }
-      for (const sx of [-0.6, 0.6]) for (let i = 0; i <= 40; i++) { const u = i / 40, zz = z0 - run * u; hp.push([ex + sx, 0.95 + rise * u, zz]); hc.push([0.7, 0.85, 1]); }
+      for (const sx of [-0.62, 0.62]) { const gl = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.9), glassM); gl.rotation.y = Math.PI / 2; gl.position.set(sx, 0.45, 0); g.add(gl);
+        const hr = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, len), dark); hr.position.set(sx, 0.92, 0); g.add(hr); }
+      // 위 끝 마감: 회랑 바닥 위 승강판 + 손잡이 끝 기둥
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 1.8), steel); top.position.set(ex, MZ + 0.06, z1 - 0.9); group.add(top);
+      for (const sx of [-0.62, 0.62]) { const nw = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.0, 1.2), dark); nw.position.set(ex + sx, MZ + 0.5, z1 - 0.7); group.add(nw); }
+      // 아래 끝 마감: 바닥 승강판 + 손잡이 둥근 끝
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 1.6), steel); plate.position.set(ex, 0.06, z0 + 0.8); group.add(plate);
+      for (const sx of [-0.62, 0.62]) { const nw = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.0, 1.2), dark); nw.position.set(ex + sx, 0.5, z0 + 0.6); group.add(nw); }
+      for (const sx of [-0.62, 0.62]) for (let i = 0; i <= 30; i++) { const u = i / 30; hp.push([ex + sx, 1.0 + rise * u, z0 - run * u]); hc.push([0.7, 0.85, 1]); }
     }
-    group.add(bulbs(hp, hc, 0.12, 2));   // 손잡이 조명
-    const top = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.3, 2.2), truss); top.position.set(5.3, rise - 0.1, z1 - 0.6); group.add(top);
-    esc.push(stepTex);
+    group.add(bulbs(hp, hc, 0.1, 1.6));
+    // 중간: 열람 테이블·트리·부스
+    for (const [x, z] of [[-7, -7], [-7.5, -10.5], [10.5, -8]]) P('reading-table-lit-lamps-efeb3e', x, z);
+    P('christmas-market-stall-e0ebe9', -7, -25, 0.3); P('christmas-market-stall-e0ebe9', 12.5, -12, -0.5);
     for (const x of [-3.4, 3.4]) P('front-yard-fir-tree-0a278d', x, -3.5);
     P('wrapped-present-pile-b2ddd9', -1.6, -4, 0.4); P('wrapped-present-pile-b2ddd9', 1.7, -4.2, -0.5);
-    const treeLights = bigTree(group, -2.6, -19, 13, 4.2, [[1, 0.85, 0.4], [1, 0.95, 0.7], [1, 0.6, 0.3]], 0.45);
-    // 천장에 매달린 별
+    const treeLights = bigTree(group, -5, -18, 12, 3.8, [[1, 0.85, 0.4], [1, 0.95, 0.7], [1, 0.6, 0.3]], 0.4);
+    // 천장에 매달린 별 (평소엔 꺼진 금색, 반짝일 때 은은하게)
     const star = new THREE.Shape();
     for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.22 : 0.5, a = i / 10 * Math.PI * 2 + Math.PI / 2; star[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
     const sg = new THREE.ExtrudeGeometry(star, { depth: 0.08, bevelEnabled: false });
     const sm = new THREE.MeshBasicMaterial({ color: 0xffd34a });
     const stars = [];
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 34; i++) {
       const s = new THREE.Mesh(sg, sm.clone());
-      s.position.set((Math.random() - 0.5) * 26, 6 + Math.random() * 9, -11 - Math.random() * 14);
-      s.scale.setScalar(0.8 + Math.random() * 1.0); s.userData.ph = Math.random() * 6;
+      s.position.set((Math.random() - 0.5) * 26, 8 + Math.random() * 9, -12 - Math.random() * 18);
+      s.scale.setScalar(0.8 + Math.random() * 0.9); s.userData.ph = Math.random() * 6;
       group.add(s); stars.push(s);
     }
-    const halo = bulbs(stars.map(s => s.position.toArray()), stars.map(() => [1, 0.85, 0.5]), 1.6, 1.4); group.add(halo);
-    const pl = new THREE.PointLight(0xffb060, 60, 30); pl.position.set(0, 9, -12); group.add(pl);
+    const halo = bulbs(stars.map(s => s.position.toArray()), stars.map(() => [1, 0.85, 0.5]), 1.2, 1.0); group.add(halo);
+    const pl = new THREE.PointLight(0xffb060, 50, 30); pl.position.set(0, 9, -18); group.add(pl);
+    const pl2 = new THREE.PointLight(0xffe0b0, 40, 30); pl2.position.set(0, 3, BACK + 4); group.add(pl2);   // 회랑 아래·끝 띠를 비추는 빛
     update = (t, k) => {
-      for (const s of stars) { s.rotation.y = t * 0.6 + s.userData.ph; s.material.color.setRGB(1, 0.75 + 0.25 * k, 0.3 + 0.7 * k).multiplyScalar(0.7 + 3.3 * k); }
-      halo.material.size = 0.6 + 2.6 * k;
-      for (const st of esc) st.offset.y = (t * 0.6) % 1;   // 에스컬레이터가 올라간다 halo.material.opacity = 0.15 + 0.85 * k;
-      treeLights.material.color.setScalar(1.0 + 1.0 * k);
-      pl.intensity = 50 + 90 * k;
+      for (const s of stars) { s.rotation.y = t * 0.6 + s.userData.ph; s.material.color.setRGB(1, 0.75 + 0.2 * k, 0.3 + 0.4 * k).multiplyScalar(0.5 + 0.35 * k); }
+      halo.material.size = 0.4 + 0.5 * k; halo.material.opacity = 0.05 + 0.15 * k;
+      for (const st of esc) st.offset.y = (t * 0.6) % 1;
+      treeLights.material.color.setScalar(1.0 + 0.8 * k);
+      pl.intensity = 45 + 60 * k;
     };
   }
 
