@@ -345,12 +345,12 @@ export function buildPlace(id, put) {
       s.scale.setScalar(0.8 + Math.random() * 0.9); s.userData.ph = Math.random() * 6;
       group.add(s); stars.push(s);
     }
-    const halo = bulbs(stars.map(s => s.position.toArray()), stars.map(() => [1, 0.85, 0.5]), 1.2, 1.0); group.add(halo);
+    const halo = bulbs(stars.map(s => s.position.toArray()), stars.map(() => [1, 0.65, 0.2]), 1.2, 1.0); group.add(halo);
     const pl = new THREE.PointLight(0xffb060, 50, 30); pl.position.set(0, 9, -18); group.add(pl);
     const pl2 = new THREE.PointLight(0xffe0b0, 40, 30); pl2.position.set(0, 3, BACK + 4); group.add(pl2);   // 회랑 아래·끝 띠를 비추는 빛
     update = (t, k) => {
-      for (const s of stars) { s.rotation.y = t * 0.6 + s.userData.ph; s.material.color.setRGB(1, 0.75 + 0.2 * k, 0.3 + 0.4 * k).multiplyScalar(0.5 + 0.35 * k); }
-      halo.material.size = 0.4 + 0.5 * k; halo.material.opacity = 0.05 + 0.15 * k;
+      for (const s of stars) { s.rotation.y = t * 0.6 + s.userData.ph; s.material.color.setRGB(1, 0.72 + 0.08 * k, 0.22).multiplyScalar(0.5 + 1.2 * k); }   // 하얗게 날리지 않게 금색 유지
+      halo.material.size = 0.4 + 1.4 * k; halo.material.opacity = 0.05 + 0.45 * k;
       for (const st of esc) st.offset.y = (t * 0.6) % 1;
       treeLights.material.color.setScalar(1.0 + 0.8 * k);
       pl.intensity = 45 + 60 * k;
