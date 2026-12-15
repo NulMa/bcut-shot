@@ -66,6 +66,26 @@ function sign(text, w, h, bg, fg, glow = 1.6) {
   const m = new THREE.MeshBasicMaterial({ map: t }); m.color.setScalar(glow);
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
 }
+// LED 벽: 영상(캔버스)을 LED 점 격자로 보여 준다. 점 사이는 검은 판, 패널(8×8점)마다 이음매와 미세한 밝기 차
+function ledMaterial(tex, cols, rows) {
+  return new THREE.ShaderMaterial({
+    uniforms: { map: { value: tex }, grid: { value: new THREE.Vector2(cols, rows) }, gain: { value: 2.4 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      uniform sampler2D map; uniform vec2 grid; uniform float gain; varying vec2 vUv;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main(){
+        vec2 g = vUv * grid, cell = floor(g), f = fract(g) - 0.5;
+        vec3 c = texture2D(map, (cell + 0.5) / grid).rgb;          // 점 하나 = 영상의 한 칸
+        float dot_ = smoothstep(0.42, 0.28, length(f));            // 둥근 LED 점
+        vec2 panel = floor(cell / 8.0), pf = fract(cell / 8.0);
+        float seam = (pf.x < 0.01 || pf.y < 0.01) ? 0.55 : 1.0;   // 패널 이음매 줄
+        float tile = 0.93 + 0.14 * hash(panel);                    // 패널마다 밝기 차
+        vec3 base = vec3(0.018, 0.02, 0.026);                      // 꺼져도 완전 검정이 아닌 판
+        gl_FragColor = vec4(base + c * gain * tile * seam * (0.35 + 0.65 * dot_), 1.0);
+      }`,
+  });
+}
 // 늘어진 전구 줄 (두 점 사이 현수선)
 function strand(p, c, a, b, n, sag, col) {
   for (let i = 0; i <= n; i++) { const u = i / n; p.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - Math.sin(u * Math.PI) * sag, a[2] + (b[2] - a[2]) * u]); c.push(col ? col : pick(PALETTE)); }
@@ -171,7 +191,7 @@ export function buildPlace(id, put) {
     const stars = [];
     for (let i = 0; i < 34; i++) {
       const s = new THREE.Mesh(sg, sm.clone());
-      s.position.set((Math.random() - 0.5) * 18, 3.4 + Math.random() * 4, -12 + Math.random() * 9);
+      s.position.set((Math.random() - 0.5) * 18, 3.4 + Math.random() * 5, -13 + Math.random() * 7);
       s.scale.setScalar(0.6 + Math.random() * 0.8); s.userData.ph = Math.random() * 6;
       group.add(s); stars.push(s);
     }
@@ -199,11 +219,13 @@ export function buildPlace(id, put) {
     for (let i = -12; i <= 12; i++) plane(1.6, 0.14, 0xdddddd, i * 3.2, -6.1, 0.02);   // 차선
     for (let i = 0; i < 7; i++) plane(0.5, 4.6, 0xe8e8e8, -7 + i * 1.0, -6.1, 0.02);   // 횡단보도
     P('department-store-ffbd58', 0, -17);
-    // 전광판: 캔버스에 불꽃을 그린다
-    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 320;
+    // 미디어파사드: 1층 위 정면 전체가 LED 화면 (실제 본점처럼 건물이 곧 화면). 점 하나 ≈ 25 cm
+    const LW = 16.4, LH = 18, LC = 64, LR = 70;
+    const cv = document.createElement('canvas'); cv.width = LC * 4; cv.height = LR * 4;
     const cx = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(12, 6.6), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(2, 2, 2) }));
-    screen.position.set(0, 4.9, -17 + 7.3); group.add(screen);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(LW, LH), ledMaterial(tex, LC, LR));
+    screen.position.set(0, 4.4 + LH / 2, -10.5); group.add(screen);
+    const CW = cv.width, CH = cv.height;
     // 양옆 상가 + 세로 간판
     P('main-street-storefront-4eb8f7', -10.2, -12);
     P('corner-shop-5aec8c', -16.5, -15.2);
@@ -212,7 +234,6 @@ export function buildPlace(id, put) {
     P('main-street-storefront-4eb8f7', -24, -12);
     const SG = [['화장품', -8.6, '#c0105a'], ['환전', -12.2, '#1050c0'], ['카페', 8.9, '#2a7a3a'], ['분식', 13.6, '#d06010'], ['안경', 15.6, '#6020a0'], ['약국', -19, '#0a7a7a']];
     for (const [t, x, bg] of SG) add(sign(t, 0.9, 0.9 * t.length, bg, '#ffffff', 1.8), x, 4.6, -10.3);
-    add(sign('MERRY CHRISTMAS', 7, 0.9, '#100818', '#ff8ab8', 1.6), 0, 9.3, -10.5);
     // 건너편 인도: 전구 감은 나무, 가로등
     for (const x of [-6.4, -3.2, 3.2, 6.4]) P('front-yard-fir-tree-0a278d', x, -9.6);
     for (const x of [-9, 9]) P('garland-lamp-post-af02f0', x, -9.4);
@@ -230,29 +251,43 @@ export function buildPlace(id, put) {
     const pl = new THREE.PointLight(0xff6090, 0, 30); pl.position.set(0, 8, -8); group.add(pl);
     let sparks = [];
     const burst = (big) => {
-      const x = 80 + Math.random() * 352, y = 60 + Math.random() * 120, col = `hsl(${Math.random() * 360},100%,65%)`, n = big ? 110 : 40;
-      for (let i = 0; i < n; i++) { const a = i / n * 7, v = (big ? 3.4 : 2) * (0.6 + Math.random() * 0.4); sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, col }); }
+      // 사진 틀에 들어오는 건 화면 아래쪽 1/3 이라 그 높이에서 터뜨린다
+      const x = 30 + Math.random() * (CW - 60), y = CH * (0.6 + Math.random() * 0.22), col = `hsl(${Math.random() * 360},100%,62%)`, n = big ? 150 : 50;
+      for (let i = 0; i < n; i++) { const a = i / n * 7, v = (big ? 3.4 : 1.8) * (0.6 + Math.random() * 0.4); sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, col }); }
     };
-    let frameT = 0;
+    let frameT = 0, flashA = 0;
     update = (t, k, dt, hlStart) => {
       for (const c of cars) { c.o.position.x += c.v * dt; if (Math.abs(c.o.position.x) > 26) c.o.position.x = -Math.sign(c.v) * 26; }
-      if (hlStart) { burst(true); burst(true); burst(true); }
+      if (hlStart) { burst(true); burst(true); burst(true); flashA = 1; }
+      flashA = Math.max(0, flashA - dt * 2.5);
       if (k > 0.3 && Math.random() < dt * 4) burst(false);   // 불꽃은 하이라이트 동안에만
       if ((frameT -= dt) > 0) return;   // 전광판은 30fps 로만 다시 그린다
       frameT = 1 / 30;
-      cx.fillStyle = 'rgba(5,6,20,0.3)'; cx.fillRect(0, 0, 512, 320);
-      if (k < 0.2) {   // 평소: 천천히 흐르는 겨울 그림 (은은하게). 반짝이는 순간과 확실히 구분되게 어둡게
-        const g = cx.createLinearGradient(0, 0, 512, 320), h = (t * 12) % 360;
-        g.addColorStop(0, `hsla(${h + 200},60%,22%,0.5)`); g.addColorStop(1, `hsla(${h + 260},60%,14%,0.5)`);
-        cx.fillStyle = g; cx.fillRect(0, 0, 512, 320);
-        cx.fillStyle = 'rgba(220,230,255,0.5)';
-        for (let i = 0; i < 26; i++) { const x = (i * 97 + t * 14) % 512, y = (i * 53 + t * (20 + i % 5 * 6)) % 320; cx.fillRect(x, y, 3, 3); }
-        cx.fillStyle = `rgba(200,210,255,${0.35 + 0.1 * Math.sin(t * 2)})`; cx.font = 'bold 30px sans-serif'; cx.textAlign = 'center'; cx.fillText('HAPPY HOLIDAYS', 256, 46);
+      cx.fillStyle = 'rgba(4,5,16,0.35)'; cx.fillRect(0, 0, CW, CH);
+      if (k < 0.2) {   // 평소: 눈 내리는 밤 마을 영상 (은은하게). 반짝이는 순간과 확실히 구분되게 어둡게
+        const g = cx.createLinearGradient(0, 0, 0, CH), h = (t * 10) % 360;
+        g.addColorStop(0, `hsla(${h + 220},55%,16%,0.6)`); g.addColorStop(1, `hsla(${h + 280},50%,24%,0.6)`);
+        cx.fillStyle = g; cx.fillRect(0, 0, CW, CH);
+        cx.fillStyle = 'rgba(30,20,50,0.9)';   // 지붕 실루엣
+        for (let i = 0; i < 8; i++) { const x = i * 34, hh = 30 + (i * 37 % 40); cx.fillRect(x, CH - hh, 30, hh); cx.beginPath(); cx.moveTo(x - 2, CH - hh); cx.lineTo(x + 15, CH - hh - 14); cx.lineTo(x + 32, CH - hh); cx.fill(); }
+        cx.fillStyle = 'rgba(255,214,120,0.8)';   // 창문 불빛
+        for (let i = 0; i < 8; i++) cx.fillRect(i * 34 + 11, CH - 18 - (i * 37 % 40) / 2, 6, 6);
+        cx.fillStyle = 'rgba(225,235,255,0.75)';
+        for (let i = 0; i < 40; i++) { const x = (i * 61 + Math.sin(t + i) * 6) % CW, y = (i * 47 + t * (12 + i % 5 * 5)) % CH; cx.fillRect(x, y, 3, 3); }
+        cx.fillStyle = `rgba(255,200,225,${0.55 + 0.15 * Math.sin(t * 2)})`; cx.font = 'bold 26px sans-serif'; cx.textAlign = 'center';
+        cx.fillText('HAPPY', CW / 2, 46); cx.fillText('HOLIDAYS', CW / 2, 76);
+        cx.font = 'bold 20px sans-serif'; cx.fillText('MERRY CHRISTMAS', CW / 2, CH * 0.66);   // 사진 틀에 들어오는 높이
       }
-      for (const s of sparks) { s.x += s.vx * 2; s.y += s.vy * 2; s.vy += 0.08; s.life -= 0.055; cx.globalAlpha = Math.max(0, s.life); cx.fillStyle = s.col; cx.fillRect(s.x, s.y, 4, 4); }
+      if (k >= 0.2) {   // 하이라이트 동안: 벽 전체가 따뜻하게 켜지고 글자도 밝게
+        const g = cx.createRadialGradient(CW / 2, CH * 0.72, 10, CW / 2, CH * 0.72, CW);
+        g.addColorStop(0, 'rgba(120,40,90,0.35)'); g.addColorStop(1, 'rgba(20,10,40,0.2)'); cx.fillStyle = g; cx.fillRect(0, 0, CW, CH);
+        cx.fillStyle = '#fff0a0'; cx.font = 'bold 22px sans-serif'; cx.textAlign = 'center'; cx.fillText('MERRY CHRISTMAS', CW / 2, CH * 0.95);
+      }
+      if (flashA > 0) { cx.fillStyle = `rgba(255,190,120,${flashA * 0.45})`; cx.fillRect(0, 0, CW, CH); }   // 터지는 순간 벽 전체가 번쩍
+      for (const s of sparks) { s.x += s.vx * 2; s.y += s.vy * 2; s.vy += 0.05; s.life -= 0.03; cx.globalAlpha = Math.max(0, s.life); cx.fillStyle = s.col; cx.fillRect(s.x - 4, s.y - 4, 9, 9); }   // 불꽃 알갱이 = LED 2칸
       cx.globalAlpha = 1; sparks = sparks.filter(s => s.life > 0);
       tex.needsUpdate = true;
-      pl.intensity = 120 * k;
+      pl.intensity = 20 + 140 * k;   // 화면 빛이 앞 도로·인도를 물들인다
     };
   }
 

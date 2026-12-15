@@ -43,6 +43,7 @@ renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const look = new Look(renderer, { ao: !LOW, samples: LOW ? 2 : 4 });
+look.dof = 0.15;   // 배경 흐림 약하게: 어디서 찍었는지 보여야 한다 (카메라가 인물에 가까워져 같은 값이면 더 흐려진다)
 renderer.domElement.id = 'gl';
 phone.prepend(renderer.domElement);
 const ui = $('c'), ctx = ui.getContext('2d');
@@ -105,14 +106,18 @@ function layout() {
   frame.w = frame.h * 3 / 4;
   frame.x = region.x + region.w / 2; frame.y = region.y + region.h / 2;
   if (proView()) { proCam(W, H); return; }
-  // 프레임 높이에 3.3 m(점프 포함 인물)가 들어오도록 카메라 거리를 잡는다
   camera.aspect = W / H;
-  const baseFov = 40, worldH = 3.3 * H / frame.h;
-  const dist = worldH / 2 / Math.tan(baseFov * D2R / 2);
-  camera.fov = baseFov;
-  if (state === 'dress') dressCam(1, worldH / 3.3); else {
-    camera.position.set(0, 1.55, dist);
-    camera.lookAt(0, 1.45, 0);
+  if (state === 'dress') {   // 꾸미기: 예전 망원 화각 그대로 (인물만 크게)
+    const baseFov = 40, worldH = 3.3 * H / frame.h;
+    camera.fov = baseFov; dressCam(1, worldH / 3.3);
+  } else {
+    // 사진 틀 = 휴대폰 35mm 환산 화각(세로 3:4 → 세로 약 54°). 인물(점프 포함 3.3 m)이 틀에 차도록 가까이 선다.
+    // 망원이던 예전(약 80mm)보다 배경이 작고 넓게 담겨 "어디서 찍었는지" 보인다
+    const vf = 2 * Math.atan(18 / 35);
+    camera.fov = 2 * Math.atan(Math.tan(vf / 2) * H / frame.h) / D2R;
+    const dist = 3.5 / 2 / Math.tan(vf / 2);   // 발끝·점프 여유
+    camera.position.set(0, 1.15, dist);   // 살짝 낮은 눈높이 → 건물·트리가 우뚝
+    camera.lookAt(0, 1.3, 0);
   }
   // 프레임이 화면 정중앙이 아니어도 인물이 프레임 가운데 오도록 투영을 민다
   camera.setViewOffset(W, H, W / 2 - frame.x, H / 2 - frame.y, W, H);
@@ -243,8 +248,8 @@ function spawnWalker() {
   const t = walkerTemplates[Math.floor(Math.random() * walkerTemplates.length)];
   const model = SkeletonUtils.clone(t.scene);
   model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-  const near = Math.random() < 0.38;
-  const z = near ? 2.4 + Math.random() * 0.8 : -1.6 - Math.random() * 1.6;
+  const near = Math.random() < 0.28;   // 앞 행인은 카메라 바로 앞이라 크게 가린다 → 빈도는 조금 낮춤
+  const z = near ? 0.9 + Math.random() * 0.6 : -1.6 - Math.random() * 1.6;   // 카메라가 3.2 m 앞에 있다
   const dirX = Math.random() < 0.5 ? 1 : -1;
   const hw = halfWidthAt(z) + 1.2 + Math.abs(frame.x - innerWidth / 2) / innerWidth * 6;
   model.position.set(-dirX * hw, 0, z); model.rotation.y = dirX * Math.PI / 2;
@@ -839,7 +844,7 @@ function loop() {
 function makeThumbs() {
   const keep = placeIdx;
   for (let i = 0; i < PLACES.length; i++) {
-    setPlace(i); built[PLACES[i].id].update(0, 0.016);
+    setPlace(i); built[PLACES[i].id].reset(); built[PLACES[i].id].update(0, 0.016);
     girl.setPose(POSES.v.bones, POSES.v); for (let k = 0; k < 40; k++) girl.update(0.05);
     look.render(scene, camera, frame, renderer.getPixelRatio(), focusDist());
     const c = document.createElement('canvas'), pr = renderer.getPixelRatio(); c.width = 180; c.height = 240;
