@@ -1,4 +1,4 @@
-// p3 장소 3곳 — polyfork 부품을 직접 배치 (크기 조정 없이 실측 그대로). 각 장소는 "배경 하이라이트" 순간을 가진다
+// p3 장소 3곳 — polyfork 부품(실측 크기 그대로) + 큰 배경은 절차 생성(빌딩·거대 트리·책장 벽·LED). 각 장소는 "배경 하이라이트" 순간을 가진다
 import * as THREE from 'three';
 
 export const PLACES = [
@@ -34,20 +34,16 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 
 function sky(group, n, spread) {
   const p = [], c = [];
-  for (let i = 0; i < n; i++) { p.push([(Math.random() - 0.5) * spread, 8 + Math.random() * 30, -40 - Math.random() * 20]); c.push([0.8, 0.85, 1]); }
+  for (let i = 0; i < n; i++) { p.push([(Math.random() - 0.5) * spread, 20 + Math.random() * 60, -80 - Math.random() * 30]); c.push([0.8, 0.85, 1]); }
   group.add(bulbs(p, c, 0.5, 1.6));
 }
 function snow(group) {
   const p = [], c = [];
-  for (let i = 0; i < 400; i++) { p.push([(Math.random() - 0.5) * 30, Math.random() * 12, -12 + Math.random() * 18]); c.push([0.9, 0.95, 1]); }
+  for (let i = 0; i < 700; i++) { p.push([(Math.random() - 0.5) * 40, Math.random() * 12, -22 + Math.random() * 27]); c.push([0.9, 0.95, 1]); }
   const pts = bulbs(p, c, 0.12, 1.1);
   pts.userData.snow = true;
   group.add(pts);
   return pts;
-}
-function ground(group, color, w = 80, d = 60) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color }));
-  m.rotation.x = -Math.PI / 2; m.position.z = -15; m.receiveShadow = true; group.add(m);
 }
 
 // 같은 소품을 여러 번 놓을 때: 한 번에 그리는 묶음(InstancedMesh)으로 (그리기 호출 수 절약)
@@ -91,7 +87,85 @@ function strand(p, c, a, b, n, sag, col) {
   for (let i = 0; i <= n; i++) { const u = i / n; p.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - Math.sin(u * Math.PI) * sag, a[2] + (b[2] - a[2]) * u]); c.push(col ? col : pick(PALETTE)); }
 }
 
-/** 장소를 만든다. put(id) 로 모델 복제본을 얻는다. 반환: { group, update(t, dt), highlight() } */
+// ---- 큰 배경용 절차 소품 (멀리 있어도 크게 보여야 하는 것들) ----
+// 밤 빌딩 창문 텍스처: 어두운 벽 + 무작위로 켜진 창
+function windowTex(cols, rows, warm = 0.6) {
+  const c = document.createElement('canvas'); c.width = cols * 8; c.height = rows * 10;
+  const g = c.getContext('2d'); g.fillStyle = '#141826'; g.fillRect(0, 0, c.width, c.height);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const r = Math.random();
+    g.fillStyle = r < 0.45 ? '#1e2538' : r < 0.45 + warm * 0.55 ? '#ffd890' : '#bcd4ff';
+    g.fillRect(x * 8 + 2, y * 10 + 2, 4, 6);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; return t;
+}
+// 밤 빌딩 (불 켜진 창문). 조명 영향 없이 스스로 빛난다
+function tower(group, x, z, w, h, d, warm) {
+  const tex = windowTex(Math.round(w / 1.6), Math.round(h / 3.2), warm);
+  const side = new THREE.MeshBasicMaterial({ map: tex }); side.color.setScalar(1.2);
+  const top = new THREE.MeshBasicMaterial({ color: 0x0c0f18 });
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [side, side, top, top, side, side]);
+  m.position.set(x, h / 2, z); group.add(m); return m;
+}
+// 거대 트리 (원뿔 여러 겹 + 나선 전구 + 꼭대기 별). 반환: 전구 Points
+function bigTree(group, x, z, h, r, colors = PALETTE, size = 0.9) {
+  const mat = new THREE.MeshLambertMaterial({ color: 0x1f5a34 });
+  for (let i = 0; i < 5; i++) {
+    const u = i / 5, ch = h * 0.34, cr = r * (1 - u * 0.78);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(cr, ch, 9), mat); c.position.set(x, h * 0.08 + u * h * 0.72 + ch / 2, z); group.add(c);
+  }
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.08, r * 0.1, h * 0.12, 6), new THREE.MeshLambertMaterial({ color: 0x4a3020 })); trunk.position.set(x, h * 0.06, z); group.add(trunk);
+  const p = [], c = [], n = Math.round(h * 34);
+  for (let i = 0; i < n; i++) { const u = i / n, hh = h * 0.1 + u * h * 0.82, rr = (1 - u) * r * 0.98 + 0.2, a = u * h * 4.2; p.push([x + Math.cos(a) * rr, hh, z + Math.sin(a) * rr]); c.push(pick(colors)); }
+  const pts = bulbs(p, c, size); group.add(pts);
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(h * 0.04), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 3.2, 1.2) })); star.position.set(x, h * 0.95, z); group.add(star);
+  return pts;
+}
+// 바닥 무늬 (멀어질수록 촘촘해져 거리감이 생긴다)
+function floorTex(kind) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  const jitter = (base, k) => { const v = (Math.random() - 0.5) * k; return `rgb(${base.map(b => Math.max(0, Math.min(255, b + v))).join(',')})`; };
+  if (kind === 'brick') {   // 붉은 보도 벽돌 (엇갈려 쌓기)
+    g.fillStyle = '#5a4a40'; g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 8; y++) for (let x = -1; x < 5; x++) { g.fillStyle = jitter([150, 96, 78], 40); g.fillRect(x * 64 + (y % 2) * 32 + 2, y * 32 + 2, 60, 28); }
+  } else if (kind === 'wood') {   // 마루
+    for (let y = 0; y < 8; y++) for (let x = -1; x < 3; x++) { g.fillStyle = jitter([168, 120, 78], 34); g.fillRect(x * 128 + (y * 47 % 128), y * 32, 127, 31); }
+  } else if (kind === 'tile') {   // 인도 사각 타일
+    g.fillStyle = '#5c5f68'; g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = jitter([142, 145, 154], 24); g.fillRect(x * 64 + 2, y * 64 + 2, 60, 60); }
+  } else {   // 아스팔트
+    g.fillStyle = '#26282f'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1400; i++) { g.fillStyle = jitter([46, 48, 56], 30); g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+// 바닥판: tile = 한 무늬가 덮는 미터
+function floor(group, kind, w, d, x, z, tile, y = 0) {
+  const t = floorTex(kind); t.repeat.set(w / tile, d / tile);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ map: t }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; group.add(m); return m;
+}
+// 책장 벽 텍스처 (멀리 있는 높은 단은 모델 대신 그림으로 — 삼각형 절약)
+function bookTex() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#4a2c1a'; g.fillRect(0, 0, 128, 128);
+  const BK = ['#8a2a2a', '#2a4a7a', '#c8a050', '#3a6a3a', '#e0d0b0', '#6a3a6a', '#b05a2a', '#203040'];
+  for (let r = 0; r < 3; r++) {
+    let x = 4; const y0 = r * 42 + 6;
+    while (x < 122) { const w = 3 + Math.random() * 4, h = 26 + Math.random() * 8; g.fillStyle = pick(BK); g.fillRect(x, y0 + 34 - h, w, h); x += w + 0.5; }
+    g.fillStyle = '#2e1a10'; g.fillRect(0, y0 + 34, 128, 6);
+  }
+  g.fillStyle = '#2e1a10'; g.fillRect(0, 0, 4, 128); g.fillRect(124, 0, 4, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+function bookWall(group, w, h, x, y, z, ry = 0) {
+  const t = bookTex(); t.repeat.set(w / 2, h / 1.85);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: t }));
+  m.position.set(x, y + h / 2, z); m.rotation.y = ry; group.add(m); return m;
+}
+
+/** 장소를 만든다. put(id) 로 모델 복제본을 얻는다. 반환: { group, update(t, dt), highlight() }
+ *  카메라는 인물 앞 약 4.2 m (35mm 환산). 랜드마크는 20~40 m 뒤에 크게 두고, 사이를 부스·사람·바닥 무늬로 잇는다 (기획서 참고 사진 구도) */
 export function buildPlace(id, put) {
   const group = new THREE.Group();
   const P = (mid, x, z, ry = 0, y = 0) => { const o = put(mid); o.position.set(x, y, z); o.rotation.y = ry; group.add(o); return o; };
@@ -105,189 +179,192 @@ export function buildPlace(id, put) {
     });
   };
   const add = (o, x, y, z, ry = 0) => { o.position.set(x, y, z); o.rotation.y = ry; group.add(o); return o; };
-  let hl = 0, nextHl = 4;   // 하이라이트 강도·다음 시각
+  let hl = 0, nextHl = 4;
   let flakes = null, update = () => {};
 
   if (id === 'market') {
-    // 모티브: 여의도 백화점 실내 정원의 크리스마스 마을 — 붉은 벽돌 거리 + 오두막 부스 + 머리 위 수천 개 전구
-    ground(group, 0x8a7a6c);
-    const path = new THREE.Mesh(new THREE.PlaneGeometry(7, 40), new THREE.MeshLambertMaterial({ color: 0xb3a28e }));
-    path.rotation.x = -Math.PI / 2; path.position.set(0, 0.005, -8); path.receiveShadow = true; group.add(path);
-    // 뒤: 벽돌 상점가가 지평선을 막는다
-    P('corner-shop-5aec8c', -15.5, -16.6);
-    P('main-street-storefront-4eb8f7', -9, -13.4);
-    P('christmas-lights-shop-62612d', -3, -16);
-    P('cafe-storefront-unit-443728', 5, -16);
-    P('skate-shop-bce146', 12, -16.2);
-    P('corner-shop-5aec8c', 18.5, -16.6, -Math.PI / 2);
-    P('main-street-storefront-4eb8f7', -21, -13.4);
-    // 가운데: 대형 트리 + 회전목마 + 부스
-    P('village-christmas-tree-54277a', 3.2, -8);
-    P('carousel-39cbc8', -11.5, -9.5, 0.4);
-    P('christmas-market-stall-e0ebe9', -6.2, -6.6, 0.35);
-    P('christmas-market-stall-e0ebe9', 8.6, -5.6, -0.5);
-    P('hot-cocoa-stand-884f36', -4.4, -10, 0.3);
-    P('christmas-market-stall-e0ebe9', 12.5, -9.5, -0.2);
+    // 모티브: 여의도 백화점 크리스마스 마을(뉴욕 벽돌 거리) + 잠실 마켓의 거대 트리·회전목마
+    floor(group, 'brick', 140, 110, 0, -40, 1.6);
+    // 앞: 아치·가로등이 사진 테두리 역할
     P('candy-cane-arch-c17ce3', 0, -3.2);
     for (const x of [-3, 3]) P('garland-lamp-post-af02f0', x, -1.2);
     P('wrapped-present-pile-b2ddd9', 2.2, -2.4, -0.3);
-    P('wrapped-present-pile-b2ddd9', -4.6, -4.2, 0.8);
-    for (const [x, z] of [[-5.6, -4.6], [6, -3.8], [-8.5, -3.6], [10.5, -3.9], [5.6, -10.5]]) P('front-yard-fir-tree-0a278d', x, z, x);
-    for (const [x, z] of [[-7.4, -3.6], [9.2, -3.8], [-13, -5]]) P('street-oil-lamp-d246ea', x, z);
-    // 한글 간판
-    add(sign('핫초코', 2.4, 0.7, '#4a1a12', '#ffd9a0'), -4.4, 3.4, -7.9, 0.3);
-    add(sign('오너먼트', 2.6, 0.6, '#123a22', '#fff2b0'), -6.2, 3.2, -4.5, 0.35);
-    add(sign('쿠키', 1.6, 0.6, '#3a1a3a', '#ffc0e0'), 8.6, 3.2, -3.6, -0.5);
-    add(sign('선물가게', 3.2, 0.8, '#5a1010', '#ffe07a'), -3, 5.2, -11.9);
-    // 트리 전구: 원뿔 표면에 나선
-    const tp = [], tc = [];
-    for (let i = 0; i < 240; i++) {
-      const u = i / 240, h = 1.0 + u * 8, r = (1 - u) * 2.3 + 0.15, a = u * 40;
-      tp.push([3.2 + Math.cos(a) * r, h, -8 + Math.sin(a) * r]); tc.push(pick(PALETTE));
-    }
-    const treeLights = bulbs(tp, tc, 0.55); group.add(treeLights);
-    // 머리 위 전구 줄: 상점가 사이를 지그재그로 가득
+    // 중간: 부스 골목 (양옆으로 줄지어 깊이를 만든다)
+    for (const [x, z, r] of [[-6.5, -8, 0.5], [7, -7.5, -0.5], [-8, -13, 0.4], [8.5, -13, -0.4], [-9.5, -18, 0.3], [10, -19, -0.3], [-4.5, -24, 0.2], [12, -25, -0.2]]) P('christmas-market-stall-e0ebe9', x, z, r);
+    P('hot-cocoa-stand-884f36', -11.5, -9.5, 0.6); P('hot-cocoa-stand-884f36', 5.2, -27, -0.1);
+    P('carousel-39cbc8', -14, -24, 0.4);
+    for (const [x, z] of [[-5, -4.6], [5.4, -4], [-4, -12], [4.2, -11], [-3, -19], [16, -16]]) P('front-yard-fir-tree-0a278d', x, z, x);
+    for (const [x, z] of [[-4.6, -6], [4.8, -6.5], [-5.4, -16], [5.6, -16]]) P('street-oil-lamp-d246ea', x, z);
+    add(sign('핫초코', 2.4, 0.7, '#4a1a12', '#ffd9a0'), -11.5, 3.4, -7.4, 0.6);
+    add(sign('오너먼트', 2.6, 0.6, '#123a22', '#fff2b0'), -6.5, 3.2, -6, 0.5);
+    add(sign('쿠키', 1.6, 0.6, '#3a1a3a', '#ffc0e0'), 7, 3.2, -5.5, -0.5);
+    // 거대 트리 (16 m)
+    const treeLights = bigTree(group, 3.5, -22, 16, 5.2);
+    // 뒤: 뉴욕풍 벽돌 상점가 + 백화점 본관 + 고층 빌딩
+    P('corner-shop-5aec8c', -12, -33, 0); P('main-street-storefront-4eb8f7', -18.5, -30); P('christmas-lights-shop-62612d', 14, -33);
+    P('skate-shop-bce146', 20.5, -33); P('main-street-storefront-4eb8f7', -24, -30);
+    P('department-store-ffbd58', 0, -42);
+    add(sign('더 현다이', 7, 1.4, '#2a0d0d', '#ffe6b0', 2.2), 0, 19.5, -35.5);
+    for (const [x, z, w, h] of [[-26, -50, 14, 42], [-12, -58, 12, 52], [16, -54, 14, 46], [30, -48, 12, 34], [-36, -44, 10, 28]]) tower(group, x, z, w, h, 12, 0.7);
+    // 머리 위 전구 줄: 골목을 따라 겹겹이
     const sp = [], sc = [];
     strand(sp, sc, [-3, 3.3, -1.2], [3, 3.3, -1.2], 30, 0.6);
-    for (let k = 0; k < 6; k++) { const z = -4 - k * 1.7; strand(sp, sc, [-14, 5.6, z], [14, 5.6, z - 0.8], 70, 0.9 + 0.2 * (k % 2)); }
-    for (let k = 0; k < 5; k++) strand(sp, sc, [-12 + k * 6, 6, -3.5], [-9 + k * 6, 6, -12.5], 30, 0.8, [1, 0.85, 0.5]);
-    const overhead = bulbs(sp, sc, 0.3, 2.2); group.add(overhead);
-    sky(group, 80, 120);
+    for (let k = 0; k < 9; k++) { const z = -5 - k * 2.6; strand(sp, sc, [-11, 6, z], [11, 6, z - 1.2], 60, 1.0); }
+    for (let k = 0; k < 4; k++) strand(sp, sc, [-9 + k * 6, 6.5, -4], [-6 + k * 6, 6.5, -28], 50, 1.2, [1, 0.85, 0.5]);
+    const overhead = bulbs(sp, sc, 0.32, 2.2); group.add(overhead);
+    sky(group, 80, 200);
     flakes = snow(group);
-    const pl = new THREE.PointLight(0xffc070, 30, 16); pl.position.set(3, 4, -5); group.add(pl);
+    const pl = new THREE.PointLight(0xffc070, 40, 30); pl.position.set(3.5, 6, -16); group.add(pl);
     update = (t, k) => {
-      treeLights.material.size = 0.35 + 0.75 * k;
-      treeLights.material.color.setScalar(1.2 + 3 * k);
+      treeLights.material.size = 0.6 + 1.0 * k;
+      treeLights.material.color.setScalar(1.2 + 3.2 * k);
       overhead.material.color.setScalar(1.4 + 2.2 * k + 0.15 * Math.sin(t * 2));
-      pl.intensity = 25 + 70 * k;
+      pl.intensity = 30 + 120 * k;
     };
   }
 
   if (id === 'library') {
-    // 모티브: 강남 몰 한가운데 13m 서가 3개가 둘러싼 도서관 — 사방이 책장, 2층 난간, 열람 테이블
-    ground(group, 0x9a7656);
-    const B = 'library-book-stack-double-ce8d7f', ms = [];
-    // 화면에 들어오는 높이(5단 ≈ 9 m)까지만. 책장은 배경이라 그림자를 내지 않는다 (삼각형 수 절약)
-    for (let row = 0; row < 5; row++) for (let i = 0; i < 13; i++) ms.push(TR(-12 + i * 2, row * 1.85, -15));
-    for (const side of [-1, 1]) for (let row = 0; row < 5; row++) for (let i = 0; i < 6; i++) ms.push(TR(side * 12.5, row * 1.85, -3 - i * 2, Math.PI / 2));
-    inst(B, ms, false);
-    // 2층 난간(가로 띠) — 높은 책장을 층으로 나눠 보이게
-    const rail = new THREE.MeshLambertMaterial({ color: 0x4a2e1c });
-    for (const y of [3.7, 7.4]) {   // 난간
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(26, 0.25, 1.2), rail); slab.position.set(0, y, -14.2); slab.receiveShadow = true; group.add(slab);
-      for (const side of [-1, 1]) { const s2 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.25, 14), rail); s2.position.set(side * 11.9, y, -8); group.add(s2); }
+    // 모티브: 강남 몰 한가운데 13 m 서가로 둘러싼 도서관 + 유리 천장 + 대형 트리와 크리스마스 부스
+    floor(group, 'wood', 80, 70, 0, -20, 2.4);
+    const BW = 36, BZ = -28, SX = 15;
+    // 맨 아랫단만 실제 책장 모델(가까이 보이는 질감), 위 단들은 그림 벽
+    const ms = [];
+    for (let i = 0; i < BW / 2; i++) ms.push(TR(-BW / 2 + 1 + i * 2, 0, BZ));
+    for (const side of [-1, 1]) for (let i = 0; i < 11; i++) ms.push(TR(side * SX, 0, -5 - i * 2, -side * Math.PI / 2));
+    inst('library-book-stack-double-ce8d7f', ms, false);
+    bookWall(group, BW, 12, 0, 1.85, BZ - 0.3);
+    for (const side of [-1, 1]) bookWall(group, 24, 12, side * (SX + 0.3), 1.85, -15.5, -side * Math.PI / 2);
+    // 층 난간 + 난간 전구
+    const rail = new THREE.MeshLambertMaterial({ color: 0x3a2416 }), rp = [], rc = [];
+    for (const y of [4.6, 9.2]) {
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(BW, 0.3, 1.4), rail); slab.position.set(0, y, BZ + 0.8); group.add(slab);
+      for (const side of [-1, 1]) { const s2 = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.3, 24), rail); s2.position.set(side * (SX - 0.8), y, -15.5); group.add(s2); }
+      strand(rp, rc, [-BW / 2, y + 0.2, BZ + 1.5], [BW / 2, y + 0.2, BZ + 1.5], 120, 0, [1, 0.8, 0.45]);
+      for (const side of [-1, 1]) strand(rp, rc, [side * (SX - 1.5), y + 0.2, -4], [side * (SX - 1.5), y + 0.2, BZ + 1], 70, 0, [1, 0.8, 0.45]);
     }
-    for (const x of [-6, -4.8, 4.8, 6]) P('alcove-bookcase-83894d', x * 1.3, -6, 0);
-    for (const [x, z] of [[-5.2, -8.6], [-5.2, -11.2], [6.6, -9], [7, -11.6]]) P('reading-table-lit-lamps-efeb3e', x, z);
-    P('village-christmas-tree-54277a', 1.5, -11);
-    for (const x of [-3.4, 3.4]) P('front-yard-fir-tree-0a278d', x, -3);
-    P('wrapped-present-pile-b2ddd9', -1.6, -3.6, 0.4);
-    P('wrapped-present-pile-b2ddd9', 1.7, -3.8, -0.5);
-    // 천장 별 장식
+    group.add(bulbs(rp, rc, 0.22, 1.8));
+    // 서가 위: 아치 유리 천장 (밤이라 푸르스름한 빛)
+    const upper = new THREE.Mesh(new THREE.PlaneGeometry(BW, 12), new THREE.MeshLambertMaterial({ color: 0x2a1c14 })); upper.position.set(0, 13.85 + 6, BZ - 0.4); group.add(upper);
+    const glass = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 0.35, 0.6) });
+    for (let i = 0; i < 6; i++) { const w = new THREE.Mesh(new THREE.PlaneGeometry(4, 9), glass); w.position.set(-15 + i * 6, 19, BZ - 0.3); group.add(w);
+      const arch = new THREE.Mesh(new THREE.CircleGeometry(2, 12, 0, Math.PI), glass); arch.position.set(-15 + i * 6, 23.5, BZ - 0.3); group.add(arch); }
+    // 중간: 열람 테이블·부스·트리
+    for (const [x, z] of [[-6, -8], [-6.5, -11.5], [7, -8.5], [7.5, -12]]) P('reading-table-lit-lamps-efeb3e', x, z);
+    for (const x of [-10, 10]) P('alcove-bookcase-83894d', x, -6, 0);
+    P('christmas-market-stall-e0ebe9', -8, -17, 0.4); P('christmas-market-stall-e0ebe9', 9, -17.5, -0.4);
+    for (const x of [-3.4, 3.4]) P('front-yard-fir-tree-0a278d', x, -3.5);
+    P('wrapped-present-pile-b2ddd9', -1.6, -4, 0.4); P('wrapped-present-pile-b2ddd9', 1.7, -4.2, -0.5);
+    const treeLights = bigTree(group, 0, -19, 13, 4.2, [[1, 0.85, 0.4], [1, 0.95, 0.7], [1, 0.6, 0.3]], 0.45);
+    // 천장에 매달린 별
     const star = new THREE.Shape();
     for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.22 : 0.5, a = i / 10 * Math.PI * 2 + Math.PI / 2; star[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
     const sg = new THREE.ExtrudeGeometry(star, { depth: 0.08, bevelEnabled: false });
     const sm = new THREE.MeshBasicMaterial({ color: 0xffd34a });
     const stars = [];
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 40; i++) {
       const s = new THREE.Mesh(sg, sm.clone());
-      s.position.set((Math.random() - 0.5) * 18, 3.4 + Math.random() * 5, -13 + Math.random() * 7);
-      s.scale.setScalar(0.6 + Math.random() * 0.8); s.userData.ph = Math.random() * 6;
+      s.position.set((Math.random() - 0.5) * 26, 6 + Math.random() * 9, -11 - Math.random() * 14);
+      s.scale.setScalar(0.8 + Math.random() * 1.0); s.userData.ph = Math.random() * 6;
       group.add(s); stars.push(s);
     }
-    const sp = stars.map(s => s.position.toArray()), sc = stars.map(() => [1, 0.85, 0.5]);
-    const halo = bulbs(sp, sc, 1.6, 1.4); group.add(halo);
-    // 난간을 따라 작은 전구
-    const rp = [], rc = [];
-    for (const y of [3.6, 7.3]) strand(rp, rc, [-12.5, y, -13.6], [12.5, y, -13.6], 80, 0, [1, 0.8, 0.45]);
-    group.add(bulbs(rp, rc, 0.2, 1.8));
-    const pl = new THREE.PointLight(0xffb060, 40, 18); pl.position.set(0, 6, -3); group.add(pl);
+    const halo = bulbs(stars.map(s => s.position.toArray()), stars.map(() => [1, 0.85, 0.5]), 1.6, 1.4); group.add(halo);
+    const pl = new THREE.PointLight(0xffb060, 60, 30); pl.position.set(0, 9, -12); group.add(pl);
     update = (t, k) => {
       for (const s of stars) { s.rotation.y = t * 0.6 + s.userData.ph; s.material.color.setRGB(1, 0.75 + 0.25 * k, 0.3 + 0.7 * k).multiplyScalar(0.7 + 3.3 * k); }
-      halo.material.size = 0.6 + 2.8 * k; halo.material.opacity = 0.15 + 0.85 * k;
-      pl.intensity = 35 + 60 * k;
+      halo.material.size = 0.6 + 2.6 * k; halo.material.opacity = 0.15 + 0.85 * k;
+      treeLights.material.color.setScalar(1.0 + 1.0 * k);
+      pl.intensity = 50 + 90 * k;
     };
   }
 
   if (id === 'facade') {
-    // 모티브: 명동 사거리 백화점 외벽 전광판 — 건너편 인도에서 차도 너머 건물을 찍는다. 양옆은 간판 빽빽한 상가
-    ground(group, 0x2a2d38);
-    const plane = (w, d, color, x, z, y = 0.01) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color })); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; group.add(m); return m; };
-    plane(80, 7.6, 0x8c8f99, 0, 0.2);            // 이쪽 인도
-    plane(80, 5, 0x23252d, 0, -6.1);             // 차도
-    plane(80, 2.2, 0x7d808a, 0, -9.7);           // 건너편 인도
-    for (let i = -12; i <= 12; i++) plane(1.6, 0.14, 0xdddddd, i * 3.2, -6.1, 0.02);   // 차선
-    for (let i = 0; i < 7; i++) plane(0.5, 4.6, 0xe8e8e8, -7 + i * 1.0, -6.1, 0.02);   // 횡단보도
-    P('department-store-ffbd58', 0, -17);
-    // 미디어파사드: 1층 위 정면 전체가 LED 화면 (실제 본점처럼 건물이 곧 화면). 점 하나 ≈ 25 cm
-    const LW = 16.4, LH = 18, LC = 64, LR = 70;
+    // 모티브: 명동 백화점 본관 — 건너편 인도에서 넓은 차도·분수 광장 너머 정면 전체 LED 를 찍는다
+    floor(group, 'tile', 120, 12, 0, 2, 1.2);              // 이쪽 인도 (z 8 ~ -4)
+    floor(group, 'asphalt', 120, 11, 0, -9.5, 3);          // 차도 (z -4 ~ -15)
+    floor(group, 'tile', 120, 30, 0, -30, 1.6);            // 건너편 광장
+    const plane = (w, d, color, x, z, y = 0.02) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color })); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; group.add(m); return m; };
+    for (let i = -15; i <= 15; i++) plane(1.6, 0.14, 0xdddddd, i * 3.2, -9.5);
+    for (const z of [-6.8, -12.2]) for (let i = -15; i <= 15; i++) plane(1.6, 0.1, 0xbbbbbb, i * 3.2 + 1.6, z);
+    for (let i = 0; i < 9; i++) plane(0.55, 10.4, 0xe8e8e8, -9 + i * 1.1, -9.5);   // 횡단보도
+    // 건물: 1층 위 정면 전체가 LED (34 × 17 m). 점 하나 ≈ 27 cm
+    const BZ = -30, BW = 36, BH = 26;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(BW, BH, 14), new THREE.MeshLambertMaterial({ color: 0x3a3430 })); body.position.set(0, BH / 2, BZ - 7); body.receiveShadow = true; group.add(body);
+    const LW = 34, LH = 17, LC = 128, LR = 64;
     const cv = document.createElement('canvas'); cv.width = LC * 4; cv.height = LR * 4;
     const cx = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(LW, LH), ledMaterial(tex, LC, LR));
-    screen.position.set(0, 4.4 + LH / 2, -10.5); group.add(screen);
+    screen.position.set(0, 6 + LH / 2, BZ + 0.05); group.add(screen);
     const CW = cv.width, CH = cv.height;
-    // 양옆 상가 + 세로 간판
-    P('main-street-storefront-4eb8f7', -10.2, -12);
-    P('corner-shop-5aec8c', -16.5, -15.2);
-    P('skate-shop-bce146', 11.2, -14.6);
-    P('cafe-storefront-unit-443728', 18.5, -14.6);
-    P('main-street-storefront-4eb8f7', -24, -12);
-    const SG = [['화장품', -8.6, '#c0105a'], ['환전', -12.2, '#1050c0'], ['카페', 8.9, '#2a7a3a'], ['분식', 13.6, '#d06010'], ['안경', 15.6, '#6020a0'], ['약국', -19, '#0a7a7a']];
-    for (const [t, x, bg] of SG) add(sign(t, 0.9, 0.9 * t.length, bg, '#ffffff', 1.8), x, 4.6, -10.3);
-    // 건너편 인도: 전구 감은 나무, 가로등
-    for (const x of [-6.4, -3.2, 3.2, 6.4]) P('front-yard-fir-tree-0a278d', x, -9.6);
-    for (const x of [-9, 9]) P('garland-lamp-post-af02f0', x, -9.4);
-    for (const x of [-8, 8]) P('avenue-street-light-b7000e', x, -3.9, Math.PI);
-    P('bus-stop-shelter-3355c2', -12.5, -3);
+    // 1층: 불 켜진 쇼윈도와 입구
+    { const c = document.createElement('canvas'); c.width = 512; c.height = 64; const g = c.getContext('2d');
+      g.fillStyle = '#2a2420'; g.fillRect(0, 0, 512, 64);
+      for (let i = 0; i < 16; i++) { g.fillStyle = i === 7 || i === 8 ? '#6a4a30' : '#ffcf8a'; g.fillRect(i * 32 + 3, 10, 26, 50); }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.MeshBasicMaterial({ map: t }); m.color.setScalar(1.3);
+      add(new THREE.Mesh(new THREE.PlaneGeometry(BW - 2, 5.5), m), 0, 2.75, BZ + 0.05); }
+    add(sign('신셰계', 6, 1.3, '#1a1008', '#ffe0a0', 2), 0, 24.5, BZ + 0.1);
+    // 광장: 분수 + 전구 나무
+    const basin = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.3, 0.7, 24), new THREE.MeshLambertMaterial({ color: 0x9a9a9a })); basin.position.set(0, 0.35, -21); group.add(basin);
+    const water = new THREE.Mesh(new THREE.CircleGeometry(3.7, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 0.6, 1.1) })); water.rotation.x = -Math.PI / 2; water.position.set(0, 0.66, -21); group.add(water);
+    const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.5, 3, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.8, 0.9, 1.3), transparent: true, opacity: 0.6 })); jet.position.set(0, 2, -21); group.add(jet);
     const fp = [], fc = [];
-    for (const x of [-6.4, -3.2, 3.2, 6.4]) for (let i = 0; i < 30; i++) { const u = i / 30, a = u * 25, r = (1 - u) * 0.6; fp.push([x + Math.cos(a) * r, 0.3 + u * 2.4, -9.6 + Math.sin(a) * r]); fc.push(pick(PALETTE)); }
+    for (const [tx, tz] of [[-8, -19], [8, -19], [-13, -24], [13, -24], [-6, -26], [6, -26]]) {
+      P('front-yard-fir-tree-0a278d', tx, tz);
+      for (let i = 0; i < 30; i++) { const u = i / 30, a = u * 25, r = (1 - u) * 0.6; fp.push([tx + Math.cos(a) * r, 0.3 + u * 2.4, tz + Math.sin(a) * r]); fc.push(pick(PALETTE)); }
+    }
     group.add(bulbs(fp, fc, 0.3));
-    // 오가는 차: 택시 셋 + 버스 하나 (지나갈 때 배경이 계속 바뀐다)
+    // 양옆 상가 + 간판, 뒤로 고층 빌딩
+    P('main-street-storefront-4eb8f7', -21, -17); P('corner-shop-5aec8c', -28, -21); P('skate-shop-bce146', 21, -20); P('cafe-storefront-unit-443728', 28.5, -20);
+    for (const [t, x, z, bg] of [['화장품', -19.4, -15.5, '#c0105a'], ['환전', -22.6, -15.5, '#1050c0'], ['카페', 18.6, -15.8, '#2a7a3a'], ['분식', 23.6, -15.8, '#d06010'], ['약국', -26, -16.4, '#0a7a7a']]) add(sign(t, 0.9, 0.9 * t.length, bg, '#ffffff', 1.8), x, 4.6, z);
+    for (const [x, z, w, h] of [[-32, -44, 14, 40], [32, -46, 16, 48], [-48, -40, 12, 30], [48, -42, 12, 36], [0, -70, 20, 60]]) tower(group, x, z, w, h, 12, 0.55);
+    // 이쪽 인도: 가로등·버스 정류장
+    for (const x of [-9, 9]) P('avenue-street-light-b7000e', x, -3.6, Math.PI);
+    P('bus-stop-shelter-3355c2', -13.5, -2.6);
+    // 오가는 차 (차로 4개)
     const cars = [];
-    const car = (mid, lane, x, v) => { const o = P(mid, x, lane > 0 ? -4.9 : -7.3, lane > 0 ? Math.PI / 2 : -Math.PI / 2); cars.push({ o, v: v * lane }); };
-    car('city-taxi-eefa91', 1, -14, 7); car('city-taxi-eefa91', -1, 6, 8); car('low-floor-city-bus-c64301', 1, 10, 5.5); car('city-taxi-eefa91', -1, -18, 6.5);
-    sky(group, 60, 120);
+    const car = (mid, z, x, v) => { const o = P(mid, x, z, v > 0 ? Math.PI / 2 : -Math.PI / 2); cars.push({ o, v }); };
+    car('city-taxi-eefa91', -5.4, -14, 7); car('low-floor-city-bus-c64301', -8.1, 10, 5.5); car('city-taxi-eefa91', -10.9, 6, -8);
+    car('city-taxi-eefa91', -13.6, -18, -6.5); car('city-taxi-eefa91', -5.4, 20, 7.5);
+    sky(group, 60, 200);
     flakes = snow(group);
-    const pl = new THREE.PointLight(0xff6090, 0, 30); pl.position.set(0, 8, -8); group.add(pl);
+    const pl = new THREE.PointLight(0xff6090, 0, 40); pl.position.set(0, 10, -18); group.add(pl);
     let sparks = [];
     const burst = (big) => {
-      // 사진 틀에 들어오는 건 화면 아래쪽 1/3 이라 그 높이에서 터뜨린다
-      const x = 30 + Math.random() * (CW - 60), y = CH * (0.6 + Math.random() * 0.22), col = `hsl(${Math.random() * 360},100%,62%)`, n = big ? 150 : 50;
-      for (let i = 0; i < n; i++) { const a = i / n * 7, v = (big ? 3.4 : 1.8) * (0.6 + Math.random() * 0.4); sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, col }); }
+      // 사진 틀에 들어오는 건 화면 아래쪽 절반 → 그 높이에서 터뜨린다
+      const x = 30 + Math.random() * (CW - 60), y = CH * (0.42 + Math.random() * 0.3), col = `hsl(${Math.random() * 360},100%,62%)`, n = big ? 160 : 55;
+      for (let i = 0; i < n; i++) { const a = i / n * 7, v = (big ? 3.6 : 2) * (0.6 + Math.random() * 0.4); sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, col }); }
     };
     let frameT = 0, flashA = 0;
     update = (t, k, dt, hlStart) => {
-      for (const c of cars) { c.o.position.x += c.v * dt; if (Math.abs(c.o.position.x) > 26) c.o.position.x = -Math.sign(c.v) * 26; }
-      if (hlStart) { burst(true); burst(true); burst(true); flashA = 1; }
+      for (const c of cars) { c.o.position.x += c.v * dt; if (Math.abs(c.o.position.x) > 40) c.o.position.x = -Math.sign(c.v) * 40; }
+      jet.scale.y = 1 + 0.08 * Math.sin(t * 6);
+      if (hlStart) { burst(true); burst(true); burst(true); burst(true); flashA = 1; }
       flashA = Math.max(0, flashA - dt * 2.5);
-      if (k > 0.3 && Math.random() < dt * 4) burst(false);   // 불꽃은 하이라이트 동안에만
+      if (k > 0.3 && Math.random() < dt * 5) burst(false);   // 불꽃은 하이라이트 동안에만
       if ((frameT -= dt) > 0) return;   // 전광판은 30fps 로만 다시 그린다
       frameT = 1 / 30;
       cx.fillStyle = 'rgba(4,5,16,0.35)'; cx.fillRect(0, 0, CW, CH);
-      if (k < 0.2) {   // 평소: 눈 내리는 밤 마을 영상 (은은하게). 반짝이는 순간과 확실히 구분되게 어둡게
+      if (k < 0.2) {   // 평소: 눈 내리는 밤 마을 영상 (은은하게)
         const g = cx.createLinearGradient(0, 0, 0, CH), h = (t * 10) % 360;
         g.addColorStop(0, `hsla(${h + 220},55%,16%,0.6)`); g.addColorStop(1, `hsla(${h + 280},50%,24%,0.6)`);
         cx.fillStyle = g; cx.fillRect(0, 0, CW, CH);
-        cx.fillStyle = 'rgba(30,20,50,0.9)';   // 지붕 실루엣
-        for (let i = 0; i < 8; i++) { const x = i * 34, hh = 30 + (i * 37 % 40); cx.fillRect(x, CH - hh, 30, hh); cx.beginPath(); cx.moveTo(x - 2, CH - hh); cx.lineTo(x + 15, CH - hh - 14); cx.lineTo(x + 32, CH - hh); cx.fill(); }
-        cx.fillStyle = 'rgba(255,214,120,0.8)';   // 창문 불빛
-        for (let i = 0; i < 8; i++) cx.fillRect(i * 34 + 11, CH - 18 - (i * 37 % 40) / 2, 6, 6);
+        cx.fillStyle = 'rgba(30,20,50,0.9)';
+        for (let i = 0; i < 16; i++) { const x = i * 34, hh = 24 + (i * 37 % 40); cx.fillRect(x, CH - hh, 30, hh); cx.beginPath(); cx.moveTo(x - 2, CH - hh); cx.lineTo(x + 15, CH - hh - 14); cx.lineTo(x + 32, CH - hh); cx.fill(); }
+        cx.fillStyle = 'rgba(255,214,120,0.8)';
+        for (let i = 0; i < 16; i++) cx.fillRect(i * 34 + 11, CH - 16 - (i * 37 % 40) / 2, 6, 6);
         cx.fillStyle = 'rgba(225,235,255,0.75)';
-        for (let i = 0; i < 40; i++) { const x = (i * 61 + Math.sin(t + i) * 6) % CW, y = (i * 47 + t * (12 + i % 5 * 5)) % CH; cx.fillRect(x, y, 3, 3); }
-        cx.fillStyle = `rgba(255,200,225,${0.55 + 0.15 * Math.sin(t * 2)})`; cx.font = 'bold 26px sans-serif'; cx.textAlign = 'center';
-        cx.fillText('HAPPY', CW / 2, 46); cx.fillText('HOLIDAYS', CW / 2, 76);
-        cx.font = 'bold 20px sans-serif'; cx.fillText('MERRY CHRISTMAS', CW / 2, CH * 0.66);   // 사진 틀에 들어오는 높이
-      }
-      if (k >= 0.2) {   // 하이라이트 동안: 벽 전체가 따뜻하게 켜지고 글자도 밝게
-        const g = cx.createRadialGradient(CW / 2, CH * 0.72, 10, CW / 2, CH * 0.72, CW);
+        for (let i = 0; i < 70; i++) { const x = (i * 61 + Math.sin(t + i) * 6) % CW, y = (i * 47 + t * (12 + i % 5 * 5)) % CH; cx.fillRect(x, y, 3, 3); }
+        cx.fillStyle = `rgba(255,200,225,${0.55 + 0.15 * Math.sin(t * 2)})`; cx.font = 'bold 40px sans-serif'; cx.textAlign = 'center';
+        cx.fillText('MERRY CHRISTMAS', CW / 2, CH * 0.62);
+      } else {   // 하이라이트: 벽 전체가 따뜻하게
+        const g = cx.createRadialGradient(CW / 2, CH * 0.6, 10, CW / 2, CH * 0.6, CW * 0.7);
         g.addColorStop(0, 'rgba(120,40,90,0.35)'); g.addColorStop(1, 'rgba(20,10,40,0.2)'); cx.fillStyle = g; cx.fillRect(0, 0, CW, CH);
-        cx.fillStyle = '#fff0a0'; cx.font = 'bold 22px sans-serif'; cx.textAlign = 'center'; cx.fillText('MERRY CHRISTMAS', CW / 2, CH * 0.95);
       }
-      if (flashA > 0) { cx.fillStyle = `rgba(255,190,120,${flashA * 0.45})`; cx.fillRect(0, 0, CW, CH); }   // 터지는 순간 벽 전체가 번쩍
-      for (const s of sparks) { s.x += s.vx * 2; s.y += s.vy * 2; s.vy += 0.05; s.life -= 0.03; cx.globalAlpha = Math.max(0, s.life); cx.fillStyle = s.col; cx.fillRect(s.x - 4, s.y - 4, 9, 9); }   // 불꽃 알갱이 = LED 2칸
+      if (flashA > 0) { cx.fillStyle = `rgba(255,190,120,${flashA * 0.45})`; cx.fillRect(0, 0, CW, CH); }
+      for (const s of sparks) { s.x += s.vx * 2; s.y += s.vy * 2; s.vy += 0.05; s.life -= 0.03; cx.globalAlpha = Math.max(0, s.life); cx.fillStyle = s.col; cx.fillRect(s.x - 4, s.y - 4, 9, 9); }
       cx.globalAlpha = 1; sparks = sparks.filter(s => s.life > 0);
       tex.needsUpdate = true;
-      pl.intensity = 20 + 140 * k;   // 화면 빛이 앞 도로·인도를 물들인다
+      pl.intensity = 30 + 220 * k;
     };
   }
 

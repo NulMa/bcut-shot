@@ -68,7 +68,7 @@ function setSky(hex) {
   }
   scene.background = skyCache[hex]; scene.fog.color.copy(c).lerp(new THREE.Color(0xffffff), 0.06);
 }
-scene.fog = new THREE.Fog(0x0d1430, 25, 70);
+scene.fog = new THREE.Fog(0x0d1430, 40, 140);   // 랜드마크가 20~40 m 뒤 → 멀리서부터 옅게
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 300);
 const hemi = new THREE.HemisphereLight(0x9fb4ff, 0x4a3a30, 1.4);
 const dir = new THREE.DirectionalLight(0xfff0dd, 1.6);
@@ -115,7 +115,7 @@ function layout() {
     // 망원이던 예전(약 80mm)보다 배경이 작고 넓게 담겨 "어디서 찍었는지" 보인다
     const vf = 2 * Math.atan(18 / 35);
     camera.fov = 2 * Math.atan(Math.tan(vf / 2) * H / frame.h) / D2R;
-    const dist = 3.5 / 2 / Math.tan(vf / 2);   // 발끝·점프 여유
+    const dist = 4.3 / 2 / Math.tan(vf / 2);   // 틀 세로 4.3 m → 인물은 틀의 약 45% (기획서 참고 사진 비율), 위쪽은 랜드마크
     camera.position.set(0, 1.15, dist);   // 살짝 낮은 눈높이 → 건물·트리가 우뚝
     camera.lookAt(0, 1.3, 0);
   }
@@ -242,24 +242,27 @@ class Director {
 }
 
 // ---------- 행인 (얼굴 없어도 됨 — 시안) ----------
-let walkerTemplates = [], walkers = [];
+let walkerTemplates = [], walkers = [], bgT = 0;
+const BG_N = LOW ? 6 : 9;   // 배경 사람 수 (휴대폰은 적게)
 function halfWidthAt(z) { return Math.tan(camera.fov * D2R / 2) * (camera.position.z - z) * camera.aspect; }
-function spawnWalker() {
+// bg: 인물 뒤 5~20 m 를 오가는 배경 사람들 (점수와 무관, 장소의 붐비는 느낌·거리감용). x0: 처음부터 화면 안에 깔 때
+function spawnWalker(bg = false, x0 = null) {
   const t = walkerTemplates[Math.floor(Math.random() * walkerTemplates.length)];
   const model = SkeletonUtils.clone(t.scene);
-  model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-  const near = Math.random() < 0.28;   // 앞 행인은 카메라 바로 앞이라 크게 가린다 → 빈도는 조금 낮춤
-  const z = near ? 0.9 + Math.random() * 0.6 : -1.6 - Math.random() * 1.6;   // 카메라가 3.2 m 앞에 있다
+  model.traverse(o => { if (o.isMesh) { o.castShadow = !bg; o.frustumCulled = false; } });
+  const near = !bg && Math.random() < 0.28;   // 앞 행인은 카메라 바로 앞이라 크게 가린다 → 빈도는 조금 낮춤
+  const z = bg ? -5 - Math.random() * 15 : near ? 1.0 + Math.random() * 0.8 : -1.6 - Math.random() * 1.6;
   const dirX = Math.random() < 0.5 ? 1 : -1;
   const hw = halfWidthAt(z) + 1.2 + Math.abs(frame.x - innerWidth / 2) / innerWidth * 6;
-  model.position.set(-dirX * hw, 0, z); model.rotation.y = dirX * Math.PI / 2;
+  model.position.set(x0 ?? -dirX * hw, 0, z); model.rotation.y = dirX * Math.PI / 2;
   const mixer = new THREE.AnimationMixer(model);
   const walk = mixer.clipAction(t.animations.find(a => a.name === 'Walk'));
   const idle = mixer.clipAction(t.animations.find(a => a.name === 'Idle'));
   const speed = (1.0 + Math.random() * 0.6) * place.speed;
   walk.timeScale = speed / 1.01; walk.play();
   scene.add(model);
-  walkers.push({ model, mixer, walk, idle, dirX, speed, hw, near, bones: boneMap(model),
+  walk.time = Math.random() * walk.getClip().duration;
+  walkers.push({ model, mixer, walk, idle, dirX, speed, hw, near, bg, bones: boneMap(model),
     stopAt: Math.random() < 0.25 ? (Math.random() - 0.5) * hw : null, stopT: 1.5 + Math.random() * 2, stopped: false });
 }
 function updateWalkers(dt) {
@@ -310,6 +313,7 @@ function crowd() {
   const Fr = F(), G = girl.screenRect();
   let bombs = 0, block = false;
   for (const w of walkers) {
+    if (w.bg) continue;
     const R = rectOf(w.model, w.bones, 0.15);
     if (overlap(R, Fr)) bombs++;
     if (w.near && overlap(R, G)) block = true;
@@ -450,6 +454,7 @@ function begin() {
   if (mode === 'pro') return beginPro();
   for (const w of walkers) scene.remove(w.model);
   walkers = []; t = 0; film = FILM; shots = []; spawnT = 1; stage.reset(); idleT = 0; reactT = 0;
+  for (let i = 0; i < BG_N - 2; i++) spawnWalker(true, (Math.random() - 0.5) * 16);   // 시작부터 붐비게
   $('strip').innerHTML = '';
   newMission(); state = 'play';
   for (const id of ['title', 'pick', 'end']) $(id).classList.add('hidden');
@@ -792,6 +797,7 @@ function loop() {
     if (t >= TIME || (film <= 0 && !pendingShot)) end();
     spawnT -= dt;
     if (spawnT <= 0) { spawnWalker(); spawnT = place.spawn[0] + Math.random() * (place.spawn[1] - place.spawn[0]); }
+    if ((bgT -= dt) <= 0) { bgT = 0.8 + Math.random() * 1.2; if (walkers.filter(w => w.bg).length < BG_N) spawnWalker(true); }
     hud();
     if ((idleT += dt) > 7) { idleT = 2.5; say(pickL(IDLE_LINES), 1.8); }
   }
