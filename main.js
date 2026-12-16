@@ -462,6 +462,9 @@ function begin() {
   layout();
   sfx.bgm('bgm_xmas_street');
 }
+// 모바일: 셔터에서 손을 뗄 때 0.1~0.3초 뒤 같은 자리에 click 이 한 번 더 온다.
+// 마지막 셔터로 결과창이 뜨면 그 click 이 셔터 자리의 "다시 찍기"에 떨어져 결과창이 바로 사라졌다 → 뜬 직후 잠깐 입력을 막는다
+function guardTap(el, ms = 600) { el.style.pointerEvents = 'none'; clearTimeout(el._gt); el._gt = setTimeout(() => { el.style.pointerEvents = ''; }, ms); }
 function end() {
   state = 'end';
   $('hud').classList.add('hidden');
@@ -477,7 +480,7 @@ function end() {
     gal.appendChild(d);
   });
   $('galTip').hidden = !shots.length;
-  $('end').classList.remove('hidden');
+  $('end').classList.remove('hidden'); guardTap($('end'));
   sfx.play('clear');
   lastResult = { best: shots[best], total, shots: [...shots] };
   $('card').src = ''; makeCard(lastResult).then(url => { $('card').src = url; });
@@ -737,7 +740,7 @@ function drawLevel() {
 function proShot() {
   const img = capture();
   shots.push(1); flash = 1; sfx.play('shutter');
-  state = 'proRes';
+  state = 'proRes'; guardTap($('proRes'));
   $('proResImg').src = img;
   $('proResSet').textContent = PRO.CTRL.filter(c => !['pan', 'lvl', 'tilt'].includes(c.id)).map(c => `${c.name} ${c.fmt(PRO.val(c, ps[c.id]))}`).join(' · ');
   $('proRes').classList.remove('hidden');
