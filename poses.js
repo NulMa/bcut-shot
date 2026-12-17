@@ -29,6 +29,8 @@ export const POSES = {
   // ---- 기본 포즈 (오래 유지) ----
   v: { name: '얼굴 옆 브이', icon: '✌️', tier: 1, bones: { ...DOWN, ...CONTRA, RightArm: [0, 35, 45], RightForeArm: [0, 0, -130], RightHand: [0, 0, -20], Head: [0, 0, 12], Spine1: [0, 0, 6] } },
   fheart: { name: '손하트', icon: '🫰', tier: 1, bones: { ...DOWN, ...KICK, RightArm: [0, 108, 40], RightForeArm: [0, 0, -100], RightHand: [0, 0, -10], Head: [4, 0, 12], Spine1: [0, 0, 4] } },
+  wink: { name: '윙크 브이', icon: '😉', tier: 1, bones: { ...DOWN, ...CONTRA, RightArm: [0, 40, 55], RightForeArm: [0, 0, -140], RightHand: [0, 0, -20], Head: [0, 0, 14], Spine1: [0, 0, 6] } },
+  dv: { name: '토끼 브이', icon: '🐰', tier: 1, bones: { ...CONTRA, LeftArm: [0, -35, -45], RightArm: [0, 35, 45], LeftForeArm: [0, 0, 130], RightForeArm: [0, 0, -130], LeftHand: [0, 0, 20], RightHand: [0, 0, -20] } },
   flower: { name: '꽃받침', icon: '🌸', tier: 1, bones: { ...CONTRA, LeftArm: [0, -118, -40], RightArm: [0, 118, 40], LeftForeArm: [0, 0, 112], RightForeArm: [0, 0, -112], Head: [-6, 0, 10], Spine: [4, 0, 0] } },
   bigheart: { name: '머리 위 큰 하트', icon: '💗', tier: 1, bones: { ...CONTRA, LeftArm: [0, 0, 60], RightArm: [0, 0, -60], LeftForeArm: [0, 0, 85], RightForeArm: [0, 0, -85], Head: [0, 0, 6] } },
   hip: { name: '짝다리 허리 손', icon: '💁', tier: 1, rootYaw: 25, bones: { ...DOWN, ...CONTRA, RightArm: [0, -15, 42], RightForeArm: [0, 20, 105], Neck: [0, -10, 0], Head: [0, -12, -8], Spine1: [0, 0, 7] } },
