@@ -17,7 +17,8 @@ const LAB = params.has('lab');
 const FILM = 5, TIME = 45;
 const D2R = Math.PI / 180;
 const GF_ID = 'diner-waitress-60f6a1';
-const WALKER_IDS = ['slot-tourist-08b37d', 'skate-filmer-b9d393', 'hiker-visitor-d10aa5', 'family-road-tripper-247570', 'passenger-ac425a', 'salaryman-commuter-4170c1'];
+// 행인: 겨울 옷차림 (롱코트·카멜 코트·털깃 패딩·두꺼운 점퍼·파카+캐리어·야상)
+const WALKER_IDS = ['commuter-381e7f', 'passenger-ac425a', 'lift-operator-899cf8', 'mountaineer-13df29', 'traveller-92f20c', 'family-traveller-9af47e'];
 const PROP_IDS = ['village-christmas-tree-54277a', 'christmas-market-stall-e0ebe9', 'hot-cocoa-stand-884f36', 'candy-cane-arch-c17ce3', 'garland-lamp-post-af02f0',
   'carousel-39cbc8', 'front-yard-fir-tree-0a278d', 'wrapped-present-pile-b2ddd9', 'library-book-stack-double-ce8d7f', 'alcove-bookcase-83894d', 'department-store-ffbd58',
   'christmas-lights-shop-62612d', 'main-street-storefront-4eb8f7', 'corner-shop-5aec8c', 'cafe-storefront-unit-443728', 'skate-shop-bce146', 'street-oil-lamp-d246ea',
@@ -150,6 +151,20 @@ const gltfs = {};
 const load = async id => (gltfs[id] ??= await loader.loadAsync(`assets/${id}.glb`));
 const put = id => { const o = gltfs[id].scene.clone(true); o.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } }); return o; };
 
+// 행인 옷 색을 저채도(채도 35%)·저대비(중간 회색 쪽으로 35% 당김)로. 꼭짓점 색(선형)을 sRGB 로 바꿔 계산 후 되돌림
+function muteColors(root, sat = 0.35, con = 0.65, mid = 0.42) {
+  const c = new THREE.Color();
+  root.traverse(o => {
+    const a = o.isMesh && o.geometry.attributes.color; if (!a || a.userData?.muted) return;
+    for (let i = 0; i < a.count; i++) {
+      c.setRGB(a.getX(i), a.getY(i), a.getZ(i), THREE.LinearSRGBColorSpace);
+      const s = c.clone().convertLinearToSRGB(), l = 0.299 * s.r + 0.587 * s.g + 0.114 * s.b;
+      for (const k of ['r', 'g', 'b']) s[k] = mid + ((l + (s[k] - l) * sat) - mid) * con;
+      s.convertSRGBToLinear(); a.setXYZ(i, s.r, s.g, s.b);
+    }
+    a.needsUpdate = true; a.userData = { muted: true };
+  });
+}
 function boneMap(root) { const m = {}; root.traverse(o => { if (o.isBone && !m[o.name]) m[o.name] = o; }); return m; }
 
 // ---------- 여자친구 ----------
@@ -237,17 +252,30 @@ class Sprite2D {
     this.tex = {};
     this.ready = Promise.all(SPR_KEYS.map(k => L.loadAsync(`assets/girl2d/${k}.webp`).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; this.tex[k] = t; })));
     const g = new THREE.PlaneGeometry(SPR_H * SPR_AR, SPR_H); g.translate(0, SPR_H / 2, 0);
-    this.mat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.35, side: THREE.DoubleSide });
-    this.mat.color.setScalar(1.08);
+    // 조명을 받는 재질: 자체 발광(emissive=그림)으로 밝기 바닥을 깔고, 그 위에 장면 조명(하늘빛·해·반짝일 때 점광)이 더해진다
+    this.mat = new THREE.MeshLambertMaterial({ transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, emissive: 0xffffff });
     this.mesh = new THREE.Mesh(g, this.mat);
-    this.shadow = new THREE.Mesh(new THREE.CircleGeometry(0.34, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
-    this.shadow.rotation.x = -Math.PI / 2; this.shadow.scale.y = 0.45; this.shadow.position.y = 0.012;
+    // 그림자: 원 대신 그림 실루엣을 바닥에 눕혀 해 반대쪽(해는 오른쪽 앞 위)으로 늘인다
+    const sg = new THREE.PlaneGeometry(SPR_H * SPR_AR, SPR_H); sg.translate(0, SPR_H / 2, 0);
+    this.shMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false, fog: true });
+    this.shadow = new THREE.Mesh(sg, this.shMat);
+    const LP = dir.position, ang = Math.atan2(LP.x, LP.z) + 0.5;   // 해 방향 그대로면 바로 뒤로 떨어져 몸에 가려진다 → 왼쪽으로 조금 더 틀어 보이게
+    this.shadow.rotation.order = 'YXZ'; this.shadow.rotation.set(-Math.PI / 2, ang, 0);
+    this.shLen = 0.75; this.shadow.position.y = 0.012;
+    this.setTint('market');
     this.root = new THREE.Group(); this.root.add(this.mesh, this.shadow); this.root.visible = false;
     this.key = null; this.next = null; this.u = 1;
   }
+  // 장소별 틴트: 시장=따뜻한 전구빛, 도서관=금빛, 파사드=전광판의 차가운 보랏빛
+  setTint(id) {
+    const T = { market: [1.0, 0.9, 0.8], library: [1.0, 0.87, 0.7], facade: [0.86, 0.85, 1.0] }[id] || [1, 1, 1];
+    this.mat.color.setRGB(T[0] * 0.42, T[1] * 0.42, T[2] * 0.42);       // 조명에 반응하는 몫
+    this.mat.emissive.setRGB(T[0] * 0.66, T[1] * 0.66, T[2] * 0.66);    // 늘 보이는 몫
+  }
+  setMap(t) { this.mat.map = t; this.mat.emissiveMap = t; this.shMat.map = t; this.mat.needsUpdate = true; this.shMat.needsUpdate = true; }
   setPose(k, now = false) {
     if (!this.tex[k]) return;
-    if (now || !this.key) { this.key = k; this.next = null; this.mat.map = this.tex[k]; this.mat.needsUpdate = true; this.u = 1; return; }
+    if (now || !this.key) { this.key = k; this.next = null; this.setMap(this.tex[k]); this.u = 1; return; }
     if (k === (this.next || this.key)) return;
     this.next = k; this.u = 0;
   }
@@ -255,7 +283,7 @@ class Sprite2D {
     this.root.position.x = x;
     if (this.u < 1) {
       const u0 = this.u; this.u = Math.min(1, this.u + dt / FLIP);
-      if (u0 < 0.5 && this.u >= 0.5 && this.next) { this.key = this.next; this.next = null; this.mat.map = this.tex[this.key]; }
+      if (u0 < 0.5 && this.u >= 0.5 && this.next) { this.key = this.next; this.next = null; this.setMap(this.tex[this.key]); }
     }
     const u = this.u, hop = u < 1 ? Math.sin(Math.PI * u) : 0;
     const land = u >= 1 ? 0 : 0;   // 착지 찌그러짐은 sq 로
@@ -263,7 +291,7 @@ class Sprite2D {
     const sq = u >= 1 && this.sqT > 0 ? Math.sin(Math.PI * (1 - this.sqT / 0.14)) * 0.07 : 0;
     this.mesh.scale.set(Math.max(0.04, Math.abs(Math.cos(Math.PI * u))) * (1 + sq * 0.6), 1 - sq, 1);
     this.mesh.position.y = 0.16 * hop + land;
-    this.shadow.scale.x = 1 - 0.3 * hop; this.shadow.material.opacity = 0.35 - 0.15 * hop;
+    this.shadow.scale.set(this.mesh.scale.x, this.shLen * (1 + hop * 0.15), 1); this.shMat.opacity = 0.55 - 0.25 * hop;
   }
   worldRect() { const w = SPR_H * SPR_AR * this.mesh.scale.x, x = this.root.position.x, y = this.mesh.position.y; return [[x - w / 2, y], [x + w / 2, y + SPR_H * this.mesh.scale.y]]; }
   screenRect() {
@@ -546,6 +574,7 @@ function setPlace(i) {
   stage = built[place.id];
   setSky(place.bg);
   hemi.intensity = place.id === 'library' ? 1.4 : 1.05;
+  spr?.setTint(place.id);
 }
 function begin() {
   if (mode === 'pro') return beginPro();
@@ -953,6 +982,7 @@ function loop() {
   setPlace(placeIdx);   // 공유 링크로 들어오면 친구가 찍은 장소부터
   if (params.has("debug")) window.__dbg = { scene, camera, built, THREE, girl, spr: () => spr, look, renderer, PRO, pro: () => ({ sc, ps }), proHud: () => proHud() };
   walkerTemplates = await Promise.all(WALKER_IDS.map(load));
+  for (const t of walkerTemplates) muteColors(t.scene);
   sfx.preload(['shutter', 'click', 'select', 'clear']);
   $('loading').textContent = ''; $('startBtn').disabled = false; $('proBtn').disabled = false;
   state = 'ready';
