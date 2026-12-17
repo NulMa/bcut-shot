@@ -152,7 +152,7 @@ const load = async id => (gltfs[id] ??= await loader.loadAsync(`assets/${id}.glb
 const put = id => { const o = gltfs[id].scene.clone(true); o.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } }); return o; };
 
 // 행인 옷 색을 저채도(채도 35%)·저대비(중간 회색 쪽으로 35% 당김)로. 꼭짓점 색(선형)을 sRGB 로 바꿔 계산 후 되돌림
-function muteColors(root, sat = 0.35, con = 0.65, mid = 0.42) {
+function muteColors(root, sat = 0.6, con = 0.82, mid = 0.42) {
   const c = new THREE.Color();
   root.traverse(o => {
     const a = o.isMesh && o.geometry.attributes.color; if (!a || a.userData?.muted) return;
