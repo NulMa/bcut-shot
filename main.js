@@ -40,7 +40,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuff
 renderer.setPixelRatio(Math.min(2, devicePixelRatio));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NeutralToneMapping;   // 로우폴리 원색을 덜 바래게 (ACES 는 색이 빠진다)
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const look = new Look(renderer, { ao: !LOW, samples: LOW ? 2 : 4 });
@@ -268,7 +268,7 @@ class Sprite2D {
   }
   // 장소별 틴트: 시장=따뜻한 전구빛, 도서관=금빛, 파사드=전광판의 차가운 보랏빛
   setTint(id) {
-    const T = { market: [1.0, 0.9, 0.8], library: [1.0, 0.87, 0.7], facade: [0.86, 0.85, 1.0] }[id] || [1, 1, 1];
+    const T = { market: [1.0, 0.95, 0.88], library: [1.0, 0.94, 0.84], facade: [0.9, 0.9, 1.0] }[id] || [1, 1, 1];
     this.mat.color.setRGB(T[0] * 0.42, T[1] * 0.42, T[2] * 0.42);       // 조명에 반응하는 몫
     this.mat.emissive.setRGB(T[0] * 0.66, T[1] * 0.66, T[2] * 0.66);    // 늘 보이는 몫
   }

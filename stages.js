@@ -5,7 +5,7 @@ export const PLACES = [
   { id: 'market', name: '더 현다이 크리스마스 마켓', short: '현다이 마켓', lv: '★☆☆ 행인 적음', ref: '야외 마켓 · 회전목마 · 대형 트리', tip: '트리 전구가 반짝일 때를 노리자',
     spawn: [1.5, 3.2], speed: 1.0, hlName: '트리 조명 반짝', bg: 0x0d1430 },
   { id: 'library', name: '코엑쑤 달마당 도서관', short: '달마당 도서관', lv: '★★☆ 행인 보통', ref: '거대한 책장 · 천장의 별', tip: '천장의 별이 켜질 때를 노리자',
-    spawn: [1.0, 2.3], speed: 1.15, hlName: '별이 반짝', bg: 0x24160e },
+    spawn: [1.0, 2.3], speed: 1.15, hlName: '별이 반짝', bg: 0x222c4c },
   { id: 'facade', name: '신셰계 미디어파사드', short: '신셰계 파사드', lv: '★★★ 행인 많음', ref: '건물 전광판 불꽃놀이', tip: '전광판 불꽃이 터질 때를 노리자',
     spawn: [0.65, 1.6], speed: 1.35, hlName: '불꽃 팡!', bg: 0x070a1a },
 ];
@@ -125,11 +125,12 @@ function bigTree(group, x, z, h, r, colors = PALETTE, size = 0.9) {
 function floorTex(kind) {
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
   const jitter = (base, k) => { const v = (Math.random() - 0.5) * k; return `rgb(${base.map(b => Math.max(0, Math.min(255, b + v))).join(',')})`; };
-  if (kind === 'brick') {   // 붉은 보도 벽돌 (엇갈려 쌓기)
-    g.fillStyle = '#5a4a40'; g.fillRect(0, 0, 256, 256);
-    for (let y = 0; y < 8; y++) for (let x = -1; x < 5; x++) { g.fillStyle = jitter([150, 96, 78], 40); g.fillRect(x * 64 + (y % 2) * 32 + 2, y * 32 + 2, 60, 28); }
-  } else if (kind === 'wood') {   // 마루
-    for (let y = 0; y < 8; y++) for (let x = -1; x < 3; x++) { g.fillStyle = jitter([168, 120, 78], 34); g.fillRect(x * 128 + (y * 47 % 128), y * 32, 127, 31); }
+  if (kind === 'brick') {   // 회베이지 보도블록 (엇갈려 쌓기). 넓은 바닥은 밝고 흐린 색, 진한 빨강·초록은 장식에만 (실제 마켓 사진 실측)
+    g.fillStyle = '#74685a'; g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 8; y++) for (let x = -1; x < 5; x++) { g.fillStyle = jitter([170, 152, 130], 26); g.fillRect(x * 64 + (y % 2) * 32 + 2, y * 32 + 2, 60, 28); }
+  } else if (kind === 'wood') {   // 크림색 돌 판 (실제 도서관 바닥도 밝은 석재)
+    g.fillStyle = '#9a8468'; g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = jitter([212, 190, 156], 16); g.fillRect(x * 64 + 1, y * 64 + 1, 62, 62); }
   } else if (kind === 'tile') {   // 인도 사각 타일
     g.fillStyle = '#5c5f68'; g.fillRect(0, 0, 256, 256);
     for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = jitter([142, 145, 154], 24); g.fillRect(x * 64 + 2, y * 64 + 2, 60, 60); }
@@ -238,10 +239,11 @@ export function buildPlace(id, put) {
     strand(sp, sc, [-3, 3.3, -1.2], [3, 3.3, -1.2], 30, 0.6);
     for (let k = 0; k < 9; k++) { const z = -5 - k * 2.6; strand(sp, sc, [-11, 6, z], [11, 6, z - 1.2], 60, 1.0); }
     for (let k = 0; k < 4; k++) strand(sp, sc, [-9 + k * 6, 6.5, -4], [-6 + k * 6, 6.5, -28], 50, 1.2, [1, 0.85, 0.5]);
+    sc.forEach((c, i) => { if (i % 2) sc[i] = [1, 0.9, 0.72]; });   // 전구 절반은 따뜻한 흰빛: 색 전구만이면 화면이 탁한 갈색으로 뭉친다
     const overhead = bulbs(sp, sc, 0.32, 2.2); group.add(overhead);
     sky(group, 80, 200);
     flakes = snow(group);
-    const pl = new THREE.PointLight(0xffc070, 40, 30); pl.position.set(3.5, 6, -16); group.add(pl);
+    const pl = new THREE.PointLight(0xffdcb0, 40, 30); pl.position.set(3.5, 6, -16); group.add(pl);
     update = (t, k) => {
       // 반짝임은 도서관 트리와 같은 수준(밝기 1.0→1.8 배): 전구가 많고 커서 더 올리면 하얗게 날린다
       treeLights.material.size = 0.5 + 0.25 * k;
@@ -347,7 +349,7 @@ export function buildPlace(id, put) {
       group.add(s); stars.push(s);
     }
     const halo = bulbs(stars.map(s => s.position.toArray()), stars.map(() => [1, 0.65, 0.2]), 1.2, 1.0); group.add(halo);
-    const pl = new THREE.PointLight(0xffb060, 50, 30); pl.position.set(0, 9, -18); group.add(pl);
+    const pl = new THREE.PointLight(0xffd6a6, 50, 30); pl.position.set(0, 9, -18); group.add(pl);
     const pl2 = new THREE.PointLight(0xffe0b0, 40, 30); pl2.position.set(0, 3, BACK + 4); group.add(pl2);   // 회랑 아래·끝 띠를 비추는 빛
     update = (t, k) => {
       for (const s of stars) { s.rotation.y = t * 0.6 + s.userData.ph; s.material.color.setRGB(1, 0.72 + 0.08 * k, 0.18).multiplyScalar(0.5 + 1.6 * k); }   // 하얗게 날리지 않게 금색 유지

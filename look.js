@@ -7,7 +7,7 @@ import * as THREE from 'three';
 // 필터: 장소 선택 화면에서 고른다 (플레이 중 조작은 셔터 하나 — 팀 결정 C-2)
 //   sat 채도 · con 대비 · warm 따뜻함(+)/차가움(-) · fade 검은색 들뜸 · sh/hi 어두운 곳·밝은 곳 색 · vig 비네팅 · grain 노이즈 · bloom 빛 번짐
 export const FILTERS = [
-  { id: 'basic', name: '기본', icon: '📷', sat: 1.08, con: 1.04, warm: 0.0, fade: 0.0, sh: [0, 0, 0], hi: [0, 0, 0], vig: 0.28, grain: 0.025, bloom: 0.55 },
+  { id: 'basic', name: '기본', icon: '📷', sat: 0.95, con: 1.02, warm: 0.0, fade: 0.01, sh: [0, 0, 0], hi: [0, 0, 0], vig: 0.2, grain: 0.025, bloom: 0.55 },
   { id: 'xmas', name: '따뜻한 연말', icon: '🎄', sat: 1.15, con: 1.06, warm: 0.07, fade: 0.0, sh: [0.03, -0.01, 0.05], hi: [0.04, 0.02, -0.03], vig: 0.38, grain: 0.03, bloom: 0.8 },
   { id: 'film', name: '필름', icon: '🎞️', sat: 0.86, con: 0.94, warm: 0.02, fade: 0.06, sh: [-0.02, 0.03, 0.05], hi: [0.05, 0.03, -0.02], vig: 0.4, grain: 0.07, bloom: 0.5 },
   { id: 'winter', name: '겨울 밤', icon: '❄️', sat: 0.95, con: 1.1, warm: -0.06, fade: 0.0, sh: [-0.02, 0.0, 0.05], hi: [0.0, 0.02, 0.04], vig: 0.34, grain: 0.03, bloom: 0.65 },
