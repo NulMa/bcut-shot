@@ -243,10 +243,11 @@ export function buildPlace(id, put) {
     flakes = snow(group);
     const pl = new THREE.PointLight(0xffc070, 40, 30); pl.position.set(3.5, 6, -16); group.add(pl);
     update = (t, k) => {
-      treeLights.material.size = 0.6 + 1.0 * k;
-      treeLights.material.color.setScalar(1.2 + 3.2 * k);
-      overhead.material.color.setScalar(1.4 + 2.2 * k + 0.15 * Math.sin(t * 2));
-      pl.intensity = 30 + 120 * k;
+      // 반짝임은 도서관 트리와 같은 수준(밝기 1.0→1.8 배): 전구가 많고 커서 더 올리면 하얗게 날린다
+      treeLights.material.size = 0.5 + 0.25 * k;
+      treeLights.material.color.setScalar(1.0 + 0.8 * k);
+      overhead.material.color.setScalar(1.2 + 0.4 * k + 0.15 * Math.sin(t * 2));
+      pl.intensity = 30 + 50 * k;
     };
   }
 
