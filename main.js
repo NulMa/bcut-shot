@@ -488,25 +488,32 @@ function drawUi() {
     ctx.beginPath(); ctx.moveTo(x, y + h * i / 3); ctx.lineTo(x + w, y + h * i / 3); ctx.stroke();
   }
   if (mode === 'pro') { drawLevel(); if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash})`; ctx.fillRect(0, 0, innerWidth, innerHeight); } return; }
-  // 화면 모서리 카메라 앵글 + REC + 배터리 + FOCAL
-  const m = region.x + 4, L = 22, top = region.y, bot = region.y + region.h, right = region.x + region.w - 4;
-  ctx.strokeStyle = '#ffffffcc'; ctx.lineWidth = 3;
-  corner(m, top, 1, 1, L); corner(right, top, -1, 1, L); corner(m, bot, 1, -1, L); corner(right, bot, -1, -1, L);
-  ctx.font = '12px Galmuri11, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
-  if (Math.floor(performance.now() / 600) % 2) { ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(m + 12, top + 16, 5, 0, 7); ctx.fill(); }
-  ctx.fillStyle = '#fff'; ctx.fillText('REC', m + 22, top + 20);
-  ctx.fillText('FOCAL 35mm', m + 8, bot - 10);
-  ctx.textAlign = 'right'; ctx.fillText(place.short || place.name, right - 8, bot - 10);
-  ctx.strokeRect(right - 40, top + 10, 26, 12); ctx.fillRect(right - 14, top + 13, 3, 6);
-  ctx.fillRect(right - 38, top + 12, 22 * (1 - t / TIME), 8);
-  // 뷰파인더 글씨: 평소엔 안 봐도 되는 정보라 작고 흐리게, 나쁠 때만 색
-  { ctx.font = '11px Galmuri11, sans-serif'; ctx.textAlign = 'left'; const oy = y + 17; let ox = x + 12;
-    const tw = ['구도 ', osd.comp[0], '행인 ', osd.crowd[0]].reduce((a, q) => a + ctx.measureText(q).width, 0) + 12;
-    ctx.fillStyle = '#0008'; ctx.beginPath(); ctx.roundRect(x + 5, y + 5, tw + 14, 17, 8); ctx.fill();
-    for (const [k, [v, cls]] of [['구도', osd.comp], ['행인', osd.crowd]]) {
-      const t1 = k + ' '; ctx.globalAlpha = 0.6; ctx.fillStyle = '#fff'; ctx.fillText(t1, ox, oy); ox += ctx.measureText(t1).width;
-      ctx.globalAlpha = cls === 'bad' ? 1 : 0.85; ctx.fillStyle = OSD_COL[cls] || '#fff'; ctx.fillText(v, ox, oy); ox += ctx.measureText(v).width + 12; }
+  // 뷰파인더 장식(REC·배터리·FOCAL·장소)은 사진 틀 안쪽 모서리에 둔다: 화면 비율이 달라도 틀 밖으로 안 나간다.
+  // 크기는 틀 너비에 비례(390 폭 폰 기준 1), 작은 폰에서도 글씨 12px 아래로 안 내려가게
+  const k = Math.max(0.92, Math.min(1.25, w / 360)), P = Math.round(7 * k), fs = n => `${Math.round(n * k)}px Galmuri11, sans-serif`;
+  const chip = (cx, cy, tw, th) => { ctx.fillStyle = '#0009'; ctx.beginPath(); ctx.roundRect(cx, cy, tw, th, th / 2); ctx.fill(); };
+  const top = y + P, bot = y + h - P, lx = x + P, rx = x + w - P, ch = Math.round(22 * k);
+  // 위 왼쪽: 구도·행인 (틀 안에서 가장 자주 보는 정보라 크게, 나쁠 때만 색)
+  { ctx.font = fs(14); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; const pad = 9 * k, gap = 12 * k;
+    const tw = ['구도 ', osd.comp[0], '행인 ', osd.crowd[0]].reduce((a, q) => a + ctx.measureText(q).width, 0) + gap + pad * 2;
+    chip(lx, top, tw, ch); let ox = lx + pad; const oy = top + ch / 2 + 1;
+    for (const [kk, [v, cls]] of [['구도', osd.comp], ['행인', osd.crowd]]) {
+      const t1 = kk + ' '; ctx.globalAlpha = 0.7; ctx.fillStyle = '#fff'; ctx.fillText(t1, ox, oy); ox += ctx.measureText(t1).width;
+      ctx.globalAlpha = 1; ctx.fillStyle = OSD_COL[cls] || '#fff'; ctx.fillText(v, ox, oy); ox += ctx.measureText(v).width + gap; }
     ctx.globalAlpha = 1; }
+  // 위 오른쪽: ● REC + 배터리(남은 시간)
+  { ctx.font = fs(12); ctx.textAlign = 'left'; const bw = 24 * k, bh = 11 * k, rw = ctx.measureText('REC').width, tw = 10 * k + 5 * k + rw + 8 * k + bw + 4 * k + 16 * k;
+    const x0 = rx - tw, cy = top + ch / 2; chip(x0, top, tw, ch);
+    let ox = x0 + 8 * k;
+    if (Math.floor(performance.now() / 600) % 2) { ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(ox + 4 * k, cy, 4 * k, 0, 7); ctx.fill(); }
+    ox += 12 * k; ctx.fillStyle = '#fff'; ctx.fillText('REC', ox, cy + 1); ox += rw + 8 * k;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.strokeRect(ox, cy - bh / 2, bw, bh); ctx.fillRect(ox + bw, cy - bh / 4, 2.5 * k, bh / 2);
+    ctx.fillRect(ox + 2, cy - bh / 2 + 2, (bw - 4) * (1 - t / TIME), bh - 4); }
+  // 아래 양쪽: FOCAL · 장소 (참고 정보라 작게)
+  { ctx.font = fs(12); const cy = bot - ch / 2, lab = place.short || place.name, a = ctx.measureText('FOCAL 35mm').width, b = ctx.measureText(lab).width, pad = 8 * k;
+    chip(lx, bot - ch, a + pad * 2, ch); chip(rx - b - pad * 2, bot - ch, b + pad * 2, ch);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText('FOCAL 35mm', lx + pad, cy + 1); ctx.textAlign = 'right'; ctx.fillText(lab, rx - pad, cy + 1); }
+  ctx.textBaseline = 'alphabetic';
   // 여친 얼굴 초점 브래킷: 지금 찍으면 좋으면 초록
   if (girl) {
     const hp = gHead(), s = 26 * (frame.h / 600);
@@ -514,11 +521,11 @@ function drawUi() {
     ctx.strokeStyle = good ? '#5dff6a' : '#ffffffaa'; ctx.lineWidth = 2;
     corner(hp.x - s, hp.y - s, 1, 1, 9); corner(hp.x + s, hp.y - s, -1, 1, 9); corner(hp.x - s, hp.y + s, 1, -1, 9); corner(hp.x + s, hp.y + s, -1, -1, 9);
     // 머리 위 미션 배지 (지금 포즈는 인물 자체로 보인다) + 반응 말풍선은 그 위
-    const G = gRect(), by = Math.max(y + 26, G.y - 22);
+    const G = gRect(), by = Math.max(y + 44, G.y - 22);
     if (!use2d()) missionBadge(hp.x, by, director.pose === mission);   // 2D 는 포즈 1개라 배지 생략
-    if (reactT > 0) bubble(react, hp.x, Math.max(y + 24, by - 30), '#fff');
+    if (reactT > 0) bubble(react, hp.x, Math.max(y + 42, by - 30), '#fff');
   }
-  for (const w of walkers) if (w.lineT > 0) { const R = rectOf(w.model, w.bones, 0.05); bubble(w.line, R.x + R.w / 2, Math.max(y + 24, R.y - 6), '#dfe6ff'); }
+  for (const w of walkers) if (w.lineT > 0) { const R = rectOf(w.model, w.bones, 0.05); bubble(w.line, R.x + R.w / 2, Math.max(y + 42, R.y - 6), '#dfe6ff'); }
   // 배경이 반짝이는 순간: 프레임 테두리가 금색으로 빛난다 (시선을 프레임 안에 둔 채로 알 수 있게)
   if (!stage.active && stage.soon) {
     const a = 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(performance.now() / 160));
@@ -527,8 +534,9 @@ function drawUi() {
   if (stage.active) {
     const a = 0.6 + 0.4 * Math.sin(performance.now() / 90);
     ctx.save(); ctx.shadowColor = '#ffd34a'; ctx.shadowBlur = 18; ctx.strokeStyle = `rgba(255,211,74,${a})`; ctx.lineWidth = 6; ctx.strokeRect(x + 3, y + 3, w - 6, h - 6); ctx.restore();
-    ctx.textAlign = 'center'; ctx.font = '18px Galmuri11, sans-serif'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.fillStyle = '#ffe07a';
-    ctx.strokeText(`${place.hlName}! 지금!`, frame.x, y + h - 16); ctx.fillText(`${place.hlName}! 지금!`, frame.x, y + h - 16);
+    const k = Math.max(0.92, Math.min(1.25, w / 360)), hy = y + h - 7 * k - 22 * k - 14 * k;
+    ctx.textAlign = 'center'; ctx.font = `${Math.round(20 * k)}px Galmuri11, sans-serif`; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.fillStyle = '#ffe07a';
+    ctx.strokeText(`${place.hlName}! 지금!`, frame.x, hy); ctx.fillText(`${place.hlName}! 지금!`, frame.x, hy);
   }
   if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash})`; ctx.fillRect(0, 0, innerWidth, innerHeight); }
 }

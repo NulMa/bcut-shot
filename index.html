@@ -38,9 +38,9 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 /* 하단: 안내 문구 + 썸네일 | 셔터 | 줌 */
 #bottom{position:fixed;z-index:10;left:0;right:0;bottom:0;padding:4px 8px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000a 30%)}
 #hint{text-align:center;font-size:12px;opacity:.9;pointer-events:none;text-shadow:0 1px 2px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:6px}
-#mLine{text-align:center;font-size:13px;margin:0 auto 4px;padding:4px 12px;border-radius:14px;background:#0009;width:max-content;max-width:100%;pointer-events:none}
+#mLine{text-align:center;font-size:14px;margin:0 auto 4px;padding:4px 12px;border-radius:14px;background:#0009;width:max-content;max-width:100%;pointer-events:none}
 #mLine b{color:#ffd34a} #mLine #mIcon{font-size:16px;vertical-align:-2px}
-#shotWrap{position:relative;width:86px;height:86px;display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+#shotWrap{position:relative;width:86px;height:86px;display:flex;align-items:center;justify-content:center;margin-bottom:max(30px,4dvh)}
 #ring,#tLeft,#shotWrap #film{pointer-events:none}   /* 셔터 위에 겹친 링·글자가 터치를 가로채지 않게 */
 #ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(#ffd34a calc(var(--p,1)*360deg),#ffffff26 0);-webkit-mask:radial-gradient(farthest-side,#0000 calc(100% - 5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,#0000 calc(100% - 5px),#000 calc(100% - 4px))}
 #ring.bad{background:conic-gradient(#ff5a5a calc(var(--p,1)*360deg),#ffffff26 0)}
