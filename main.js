@@ -438,6 +438,7 @@ function bubble(text, cx, by, bg) {
 function corner(x, y, sx, sy, L) { ctx.beginPath(); ctx.moveTo(x, y + sy * L); ctx.lineTo(x, y); ctx.lineTo(x + sx * L, y); ctx.stroke(); }
 function drawUi() {
   ctx.clearRect(0, 0, innerWidth, innerHeight);
+  const playing = state === 'play' && mode === 'normal'; if (hudCache.playing !== playing) { hudCache.playing = playing; document.body.classList.toggle('playing', playing); }
   if (state !== 'play') return;
   const { x, y, w, h } = F();
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -461,20 +462,31 @@ function drawUi() {
   ctx.textAlign = 'right'; ctx.fillText(place.short || place.name, right - 8, bot - 10);
   ctx.strokeRect(right - 40, top + 10, 26, 12); ctx.fillRect(right - 14, top + 13, 3, 6);
   ctx.fillRect(right - 38, top + 12, 22 * (1 - t / TIME), 8);
+  // 뷰파인더 글씨: 평소엔 안 봐도 되는 정보라 작고 흐리게, 나쁠 때만 색
+  { ctx.font = '11px Galmuri11, sans-serif'; ctx.textAlign = 'left'; const oy = y + 17; let ox = x + 12;
+    const tw = ['구도 ', osd.comp[0], '행인 ', osd.crowd[0]].reduce((a, q) => a + ctx.measureText(q).width, 0) + 12;
+    ctx.fillStyle = '#0008'; ctx.beginPath(); ctx.roundRect(x + 5, y + 5, tw + 14, 17, 8); ctx.fill();
+    for (const [k, [v, cls]] of [['구도', osd.comp], ['행인', osd.crowd]]) {
+      const t1 = k + ' '; ctx.globalAlpha = 0.6; ctx.fillStyle = '#fff'; ctx.fillText(t1, ox, oy); ox += ctx.measureText(t1).width;
+      ctx.globalAlpha = cls === 'bad' ? 1 : 0.85; ctx.fillStyle = OSD_COL[cls] || '#fff'; ctx.fillText(v, ox, oy); ox += ctx.measureText(v).width + 12; }
+    ctx.globalAlpha = 1; }
   // 여친 얼굴 초점 브래킷: 지금 찍으면 좋으면 초록
   if (girl) {
     const hp = gHead(), s = 26 * (frame.h / 600);
     const good = director.pose === mission && gEyes() && !live.block;
     ctx.strokeStyle = good ? '#5dff6a' : '#ffffffaa'; ctx.lineWidth = 2;
     corner(hp.x - s, hp.y - s, 1, 1, 9); corner(hp.x + s, hp.y - s, -1, 1, 9); corner(hp.x - s, hp.y + s, 1, -1, 9); corner(hp.x + s, hp.y + s, -1, -1, 9);
-    // 포즈 아이콘 + 반응
-    const G = gRect(), P = POSES[director.pose];
-    ctx.textAlign = 'center'; ctx.font = '34px sans-serif';
-    ctx.fillText(director.pose === 'crouch' ? '💨' : P.icon, G.x + G.w + 22, G.y + 30);
-    if (reactT > 0) bubble(react, G.x + G.w / 2, Math.max(y + 24, G.y - 10), '#fff');
+    // 머리 위 미션 배지 (지금 포즈는 인물 자체로 보인다) + 반응 말풍선은 그 위
+    const G = gRect(), by = Math.max(y + 26, G.y - 22);
+    missionBadge(hp.x, by, director.pose === mission);
+    if (reactT > 0) bubble(react, hp.x, Math.max(y + 24, by - 30), '#fff');
   }
   for (const w of walkers) if (w.lineT > 0) { const R = rectOf(w.model, w.bones, 0.05); bubble(w.line, R.x + R.w / 2, Math.max(y + 24, R.y - 6), '#dfe6ff'); }
   // 배경이 반짝이는 순간: 프레임 테두리가 금색으로 빛난다 (시선을 프레임 안에 둔 채로 알 수 있게)
+  if (!stage.active && stage.soon) {
+    const a = 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(performance.now() / 160));
+    ctx.save(); ctx.strokeStyle = `rgba(255,211,74,${a})`; ctx.lineWidth = 4; ctx.strokeRect(x + 2, y + 2, w - 4, h - 4); ctx.restore();
+  }
   if (stage.active) {
     const a = 0.6 + 0.4 * Math.sin(performance.now() / 90);
     ctx.save(); ctx.shadowColor = '#ffd34a'; ctx.shadowBlur = 18; ctx.strokeStyle = `rgba(255,211,74,${a})`; ctx.lineWidth = 6; ctx.strokeRect(x + 3, y + 3, w - 6, h - 6); ctx.restore();
@@ -490,19 +502,31 @@ function setTxt(id, txt, cls) {
   const k = txt + '|' + (cls ?? ''); if (hudCache[id] === k) return; hudCache[id] = k;
   const e = $(id); e.textContent = txt; if (cls !== undefined) e.className = cls;
 }
+// 남은 시간은 셔터 둘레 링, 남은 필름은 셔터 아래 점. 구도·행인·배경 상태는 틀 안(drawUi)으로
 function hud() {
-  setTxt('timer', `${Math.max(0, Math.ceil(TIME - t))}초`, TIME - t <= 10 ? 'panel bad' : 'panel');
-  setTxt('shotN', `${FILM - film}/${FILM}`);
+  const left = Math.max(0, TIME - t), low = left <= 10;
+  $('ring').style.setProperty('--p', (left / TIME).toFixed(3));
+  setTxt('ring', '', low ? 'bad' : '');
+  setTxt('tLeft', low ? `${Math.ceil(left)}초` : '');
   if (hudCache.film !== film) { hudCache.film = film; $('film').innerHTML = Array.from({ length: FILM }, (_, i) => `<span class="${i < FILM - film ? 'used' : ''}"></span>`).join(''); }
   const c = composition();
-  setTxt('comp', c.label, c.cls);
   const cr = crowd(); live = { ...live, ...cr };
   const lv = cr.block ? ['가림!', 'bad'] : cr.bombs >= 2 ? ['많음', 'bad'] : cr.bombs === 1 ? ['1명', 'mid'] : ['없음', 'good'];
-  setTxt('crowd', lv[0], lv[1]);
-  // 배경 상태: 대기 → 곧 → 지금! (칩 자체가 빛난다)
-  const st = stage.active ? 'on' : stage.soon ? 'soon' : '';
-  setTxt('bgSt', st === 'on' ? '지금!' : st === 'soon' ? '곧!' : '대기');
-  if (hudCache.bg !== st) { hudCache.bg = st; $('bgChip').className = 'panel ' + st; }
+  osd = { comp: [c.label, c.cls], crowd: lv };
+}
+let osd = { comp: ['-', ''], crowd: ['-', ''] };
+const OSD_COL = { good: '#7dff8a', mid: '#ffd34a', bad: '#ff6a6a' };
+// 머리 위 미션 배지: 포즈가 맞으면 금색으로 켜지고 통통 뛴다
+function missionBadge(cx, cy, on) {
+  const P = POSES[mission]; if (!P) return;
+  const r = 19 * Math.min(1.2, frame.h / 560), pulse = on ? 1 + 0.08 * Math.sin(performance.now() / 80) : 1;
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(pulse, pulse);
+  if (on) { ctx.shadowColor = '#ffd34a'; ctx.shadowBlur = 16; }
+  ctx.fillStyle = on ? '#ffd34a' : '#0009'; ctx.strokeStyle = on ? '#fff' : '#ffffff99'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.beginPath(); ctx.moveTo(-6, r - 1); ctx.lineTo(0, r + 7); ctx.lineTo(6, r - 1); ctx.fill();
+  ctx.globalAlpha = on ? 1 : 0.6; ctx.font = `${Math.round(r * 1.15)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(P.icon, 0, 1); ctx.restore();
 }
 
 // ---------- 흐름 ----------

@@ -38,12 +38,22 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 /* 하단: 안내 문구 + 썸네일 | 셔터 | 줌 */
 #bottom{position:fixed;z-index:10;left:0;right:0;bottom:0;padding:4px 8px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000a 30%)}
 #hint{text-align:center;font-size:12px;opacity:.9;pointer-events:none;text-shadow:0 1px 2px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:6px}
+#mLine{text-align:center;font-size:13px;margin:0 auto 4px;padding:4px 12px;border-radius:14px;background:#0009;width:max-content;max-width:100%;pointer-events:none}
+#mLine b{color:#ffd34a} #mLine #mIcon{font-size:16px;vertical-align:-2px}
+#shotWrap{position:relative;width:86px;height:86px;display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+#ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(#ffd34a calc(var(--p,1)*360deg),#ffffff26 0);-webkit-mask:radial-gradient(farthest-side,#0000 calc(100% - 5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,#0000 calc(100% - 5px),#000 calc(100% - 4px))}
+#ring.bad{background:conic-gradient(#ff5a5a calc(var(--p,1)*360deg),#ffffff26 0)}
+#tLeft{position:absolute;top:50%;left:calc(100% + 8px);transform:translateY(-50%);font-size:15px;color:#ff7a7a;text-shadow:0 1px 2px #000;white-space:nowrap}
+#shotWrap #film{position:absolute;bottom:-13px;left:50%;transform:translateX(-50%);display:flex;gap:4px;margin:0}
+#shotWrap #film span{width:7px;height:7px;border-radius:50%;border:none;background:#fff}
+#shotWrap #film span.used{background:#ffffff40;opacity:1}
+body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform-origin:left top}
 #controls{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
 #strip{display:flex;gap:4px;align-items:center;min-height:50px}
 #strip img{width:33px;height:44px;object-fit:cover;border:2px solid #fff;border-radius:3px;background:#222}
-#shutter{width:72px;height:72px;border-radius:50%;background:radial-gradient(#fff 55%,#ddd 70%);border:5px solid #f5c542;box-shadow:0 0 18px #f5c54288;padding:0}
+#shutter{width:70px;height:70px;border-radius:50%;background:radial-gradient(#fff 55%,#ddd 70%);border:3px solid #0006;box-shadow:0 0 14px #f5c54266;padding:0}
 #shutter:active{transform:scale(.94)}
-@media (max-width:370px){ #topL .t2{display:none} #topL .ic{width:30px;height:30px;font-size:20px} #topL .t1{font-size:12px} #shutter{width:64px;height:64px} }
+@media (max-width:370px){ #shutter{width:62px;height:62px} #shotWrap{width:78px;height:78px} }
 /* 가로 화면: HUD 를 왼쪽 기둥, 조작을 오른쪽 기둥으로 */
 @media (orientation:landscape) and (max-height:560px) and (pointer:coarse){
   #topR{flex-direction:row;flex-wrap:wrap} #row2{flex-direction:column;align-items:flex-start}
@@ -182,16 +192,12 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 
 <div id="hud" class="hidden">
   <div id="bottom">
-    <!-- 플레이 정보는 셔터 바로 위에 모은다 (팀원 제안: 위를 올려다보지 않게) -->
-    <div id="info">
-      <div id="topL" class="panel"><div class="ic" id="mIcon">🫶</div><div style="min-width:0"><div class="t1">미션 <b id="mName"></b></div><div class="t2" id="mSub">행인 피해서 찍기</div></div></div>
-      <div id="topR"><div class="panel" id="timer">45초</div><div class="panel"><span id="shotN">0/5</span><div id="film"></div></div></div>
-      <div id="row2"><div class="panel">구도 <b id="comp">-</b></div><div class="panel">행인 <b id="crowd">-</b></div><div class="panel" id="bgChip">배경 <b id="bgSt">대기</b></div></div>
-    </div>
+    <!-- 시선은 인물(머리 위 미션 배지) → 틀 테두리(배경 타이밍) → 셔터 로 흐른다. 아래엔 미션 한 줄과 셔터만 -->
+    <div id="mLine"><span id="mIcon">🫶</span> 미션 <b id="mName"></b></div>
     <div id="hint">최고의 타이밍에 셔터를 누르세요!</div>
     <div id="controls">
       <div id="strip"></div>
-      <button id="shutter" aria-label="셔터"></button>
+      <div id="shotWrap"><div id="ring"></div><button id="shutter" aria-label="셔터"></button><div id="tLeft"></div><div id="film"></div></div>
       <div></div>
     </div>
   </div>
