@@ -132,9 +132,13 @@ const dCam = { y: 1.0, h: 2.0, ready: false };
 let dZoom = true;
 function dressCam(k, scale = dCam.scale) {
   dCam.scale = scale;
-  const [bone, up, h] = dZoom ? FOCUS[dTab] || FOCUS.body : FOCUS.body;
-  const b = girl?.bones[bone]; if (!b) return;
-  const y = b.getWorldPosition(new THREE.Vector3()).y + up;
+  let y, h;
+  if (use2d()) { y = SPR_H * 0.5; h = SPR_H * 1.12; }   // 2D: 전신을 틀에 꽉 차게
+  else {
+    const [bone, up, hh] = dZoom ? FOCUS[dTab] || FOCUS.body : FOCUS.body;
+    const b = girl?.bones[bone]; if (!b) return;
+    y = b.getWorldPosition(new THREE.Vector3()).y + up; h = hh;
+  }
   if (!dCam.ready || k >= 1) { dCam.y = y; dCam.h = h; dCam.ready = true; } else { dCam.y += (y - dCam.y) * k; dCam.h += (h - dCam.h) * k; }
   const dist = dCam.h * scale / 2 / Math.tan(camera.fov * D2R / 2);
   camera.position.set(0, dCam.y + dCam.h * 0.05, dist); camera.lookAt(0, dCam.y, 0);
@@ -215,10 +219,18 @@ function rectOf(root, bones, padM) {
 
 // ---------- 2D 스프라이트 여친 (임시 그림: 팀원 포징 예시) ----------
 // 일반 모드 플레이 화면에서만 3D 모델 대신 세운다. 꾸미기·전문가 모드는 아직 3D.  ?sprite=0 이면 끈다.
-// 포즈가 바뀌면 카드 뒤집듯 가로로 접혔다 펴지며 통 튀어 오른다 (FLIP 초 동안, 가운데서 그림 교체).
+// 지금은 포즈 1개(윙크 브이) × 의상 프리셋 5벌. 의상을 바꾸면 카드 뒤집듯 접혔다 펴지며 통 튀어 오른다
+// (FLIP 초 동안, 가운데서 그림 교체). 포즈 그림이 더 오면 같은 전환을 포즈 변경에도 쓴다.
 const SPRITE_ON = params.get('sprite') !== '0';
-const SPR_KEYS = ['v', 'wink', 'fheart', 'flower', 'dv'];
-const SPR_H = 1.78, SPR_AR = 280 / 640, SPR_HEAD = 1 - 150 / 640, FLIP = 0.32;
+const PRESETS = [
+  { id: 'santa', name: '산타' }, { id: 'reindeer', name: '루돌프 잠옷' }, { id: 'y2k', name: '겨울 Y2K' },
+  { id: 'feminine', name: '겨울 페미닌' }, { id: 'minimal', name: '겨울 미니멀' },
+];
+const SPR_KEYS = PRESETS.map(p => p.id);
+const SPR_POSE = 'wink';   // 그림 속 포즈 (미션·판정용)
+const PRESET_KEY = 'p3-preset';
+let preset = PRESETS.some(p => p.id === localStorage.getItem(PRESET_KEY)) ? localStorage.getItem(PRESET_KEY) : 'santa';
+const SPR_H = 1.78, SPR_AR = 344 / 640, SPR_HEAD = 1 - 150 / 640, FLIP = 0.32;
 class Sprite2D {
   constructor() {
     const L = new THREE.TextureLoader();
@@ -263,7 +275,7 @@ class Sprite2D {
   headPoint() { const v = this.headWorld().project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }
 }
 let spr = null;
-const use2d = () => SPRITE_ON && spr && mode === 'normal' && $('dress').classList.contains('hidden');   // 장소 고르기 화면에서도 state 가 'dress' 로 남아 있어 화면으로 판단
+const use2d = () => SPRITE_ON && spr && mode === 'normal';   // 일반 모드는 꾸미기 화면까지 2D, 전문가 모드는 3D
 const gRect = () => use2d() ? spr.screenRect() : gRect();
 const gHead = () => use2d() ? spr.headPoint() : gHead();
 const gEyes = () => use2d() || girl.eyes;   // 그림은 눈을 감지 않는다 (윙크는 포즈)
@@ -272,10 +284,8 @@ const gEyes = () => use2d() || girl.eyes;   // 그림은 눈을 감지 않는다
 class Director {
   constructor(girl) { this.g = girl; this.queue = []; this.pose = 'stand'; this.t = 0; }
   next(missionId) {
-    if (use2d()) {   // 2D: 그림이 있는 포즈만, 서 있음 단계 없이 바로 다음 포즈로 (자리 이동은 포즈와 함께)
-      const ks = SPR_KEYS.filter(k => k !== this.pose);
-      const id = missionId && missionId !== this.pose && Math.random() < 0.35 ? missionId : ks[Math.floor(Math.random() * ks.length)];
-      this.queue = [{ pose: id, dur: 1.3 + Math.random() * 1.2, moveTo: Math.random() < 0.3 ? [-0.42, -0.2, 0, 0.2, 0.42][Math.floor(Math.random() * 5)] : undefined }];
+    if (use2d()) {   // 2D: 포즈는 그림 1개로 고정, 가끔 옆으로 자리만 옮긴다
+      this.queue = [{ pose: SPR_POSE, dur: 1.6 + Math.random() * 1.4, moveTo: Math.random() < 0.35 ? [-0.42, -0.2, 0, 0.2, 0.42][Math.floor(Math.random() * 5)] : undefined }];
       return;
     }
     const all = Object.keys(POSES).filter(k => k !== this.pose);
@@ -295,7 +305,6 @@ class Director {
       if (this.cur.pose === 'crouch') this.g.setPose(CROUCH.bones); else this.g.setPose(POSES[this.cur.pose].bones, POSES[this.cur.pose]);
       if (this.cur.moveTo !== undefined) this.g.xT = this.cur.moveTo;
       this.pose = this.cur.pose;
-      if (use2d()) spr.setPose(this.pose);
     }
     this.t += dt;
     if (this.cur.jump) { const u = this.t / this.cur.dur; this.g.lift = Math.max(0, 4 * this.cur.jump * u * (1 - u)); } else this.g.lift = 0;
@@ -356,7 +365,7 @@ const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h 
 const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
 
 function newMission() {
-  const pool = use2d() ? SPR_KEYS : MISSION_POOL;
+  const pool = use2d() ? [SPR_POSE] : MISSION_POOL;
   mission = pool[Math.floor(Math.random() * pool.length)];
   const p = POSES[mission];
   $('mIcon').textContent = p.icon;
@@ -478,7 +487,7 @@ function drawUi() {
     corner(hp.x - s, hp.y - s, 1, 1, 9); corner(hp.x + s, hp.y - s, -1, 1, 9); corner(hp.x - s, hp.y + s, 1, -1, 9); corner(hp.x + s, hp.y + s, -1, -1, 9);
     // 머리 위 미션 배지 (지금 포즈는 인물 자체로 보인다) + 반응 말풍선은 그 위
     const G = gRect(), by = Math.max(y + 26, G.y - 22);
-    missionBadge(hp.x, by, director.pose === mission);
+    if (!use2d()) missionBadge(hp.x, by, director.pose === mission);   // 2D 는 포즈 1개라 배지 생략
     if (reactT > 0) bubble(react, hp.x, Math.max(y + 24, by - 30), '#fff');
   }
   for (const w of walkers) if (w.lineT > 0) { const R = rectOf(w.model, w.bones, 0.05); bubble(w.line, R.x + R.w / 2, Math.max(y + 24, R.y - 6), '#dfe6ff'); }
@@ -671,7 +680,14 @@ async function showDress() {
   state = 'dress'; girl.setPose(POSES.stand.bones); girl.xT = 0;
   $('dDone').textContent = mode === 'pro' ? '촬영 시작 →' : '장소 고르기 →';
   $('dress').classList.remove('hidden');
-  renderTabs(); await renderGrid(); layout();
+  const pre = use2d(); $('dress').classList.toggle('preset', pre);
+  $('dTitle').textContent = pre ? '옷 고르기' : '여친 꾸미기'; $('dHelp').textContent = pre ? '옷을 누르면 갈아입어요' : '화면을 끌어서 돌려 보기';
+  if (pre) { girl.xT = girl.x = 0; renderPresets(); } else { $('dGrid').classList.remove('presetGrid'); renderTabs(); await renderGrid(); }
+  layout();
+}
+function renderPresets() {
+  $('dGrid').classList.remove('bodyTab'); $('dGrid').classList.add('presetGrid');
+  $('dGrid').innerHTML = PRESETS.map(p => `<button class="pr${p.id === preset ? ' sel' : ''}" data-preset="${p.id}"><img src="assets/girl2d/${p.id}.webp" alt=""><span>${p.name}</span></button>`).join('');
 }
 function renderTabs() {
   $('dTabs').innerHTML = DTABS.map(t => `<button data-t="${t.id}" class="${t.id === dTab ? 'on' : ''}">${t.icon}<span>${t.name}</span></button>`).join('');
@@ -723,6 +739,8 @@ function renderColors() {
 }
 $('dTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sfx.play('click'); dTab = b.dataset.t; if (dTab !== 'pose' && dPose !== 'stand') { dPose = 'stand'; girl.setPose(POSES.stand.bones); girl.yawT = 0; } renderTabs(); renderGrid(); });
 $('dGrid').addEventListener('click', async e => {
+  const pr = e.target.closest('[data-preset]');
+  if (pr) { if (pr.dataset.preset === preset) return; sfx.play('select'); preset = pr.dataset.preset; localStorage.setItem(PRESET_KEY, preset); spr.setPose(preset); renderPresets(); return; }
   if (e.target.dataset.skin) {   // 피부색 = 몸의 가장 넓은 색(0번)
     sfx.play('select'); girl.ward.recolor('body', '0', e.target.dataset.skin); saveOutfit(); renderColors(); return;
   }
@@ -894,7 +912,7 @@ function loop() {
     if ((idleT += dt) > 7) { idleT = 2.5; say(pickL(IDLE_LINES), 1.8); }
   }
   if (spr) { const on = use2d() && state !== 'ready' && state !== 'loading'; spr.root.visible = on; girl.root.visible = !on; }
-  if (state === 'dress') { girl.update(dt); dressCam(1 - Math.exp(-6 * dt)); camera.updateProjectionMatrix(); }
+  if (state === 'dress') { if (use2d()) spr.update(dt, 0); girl.update(dt); dressCam(1 - Math.exp(-6 * dt)); camera.updateProjectionMatrix(); }
   else if (director) director.update(dt, state === 'play' ? mission : null);
   updateWalkers(dt);
   if (stage && stage.update(now, dt) && state === 'play' && mode === 'normal') sfx.play('select', { vol: 0.5, rate: 1.4 });
@@ -927,7 +945,7 @@ function loop() {
   // 장소 3곳을 만들고 각각 썸네일을 찍어 둔다
   for (const p of PLACES) { const b = buildPlace(p.id, put); scene.add(b.group); built[p.id] = b; }
   girl = new Girl(gfG); scene.add(girl.root);
-  spr = new Sprite2D(); scene.add(spr.root); await spr.ready; spr.setPose('v', true);
+  spr = new Sprite2D(); scene.add(spr.root); await spr.ready; spr.setPose(preset, true);
   director = new Director(girl);
   try { await girl.ward.apply(JSON.parse(localStorage.getItem(OUTFIT_KEY)) || await defaultOutfit()); }
   catch { await girl.ward.apply(await defaultOutfit()); }
@@ -946,7 +964,7 @@ function makeThumbs() {
   for (let i = 0; i < PLACES.length; i++) {
     setPlace(i); built[PLACES[i].id].reset(); built[PLACES[i].id].update(0, 0.016);
     girl.setPose(POSES.v.bones, POSES.v); for (let k = 0; k < 40; k++) girl.update(0.05);
-    if (SPRITE_ON) { girl.root.visible = false; spr.root.visible = true; spr.setPose('v', true); spr.update(0, girl.x); }
+    if (SPRITE_ON) { girl.root.visible = false; spr.root.visible = true; spr.setPose(preset, true); spr.update(0, girl.x); }
     look.render(scene, camera, frame, renderer.getPixelRatio(), focusDist());
     const c = document.createElement('canvas'), pr = renderer.getPixelRatio(); c.width = 180; c.height = 240;
     c.getContext('2d').drawImage(renderer.domElement, (frame.x - frame.w / 2) * pr, (frame.y - frame.h / 2) * pr, frame.w * pr, frame.h * pr, 0, 0, 180, 240);

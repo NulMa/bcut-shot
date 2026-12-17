@@ -107,6 +107,13 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
 #dBtns>button:not(.big){font-size:13px;padding:8px 10px;border-radius:10px;background:#1b2246;border:2px solid #3a4580;color:#fff}
 #dBtns .big{margin-left:auto;font-size:15px;padding:9px 16px}
 #dZoom{position:absolute;right:10px;bottom:calc(min(50vh,430px) + 10px);pointer-events:auto;font-size:11px;padding:3px 9px;border-radius:12px;background:#0008;border:1px solid #fff5;color:#fff}
+/* 의상 프리셋 (2D): 탭·색·랜덤·기본·확대 숨기고 카드 5장만 */
+#dress.preset #dTabs,#dress.preset #dColors,#dress.preset #dZoom,#dress.preset #dRand,#dress.preset #dReset,#dress.preset #dCount{display:none}
+#dress.preset #dPanel{height:auto}
+#dGrid.presetGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:10px 8px 4px;overflow:visible}
+#dGrid .pr{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 2px 5px;border-radius:10px;background:#1b2246;border:2px solid #3a4580;color:#fff;font-size:10px;line-height:1.2}
+#dGrid .pr img{width:100%;aspect-ratio:344/640;object-fit:contain;background:radial-gradient(#3a4580,#141a38 75%);border-radius:7px}
+#dGrid .pr.sel{border-color:#ffe07a;background:#3a3250;color:#ffe07a;box-shadow:0 0 10px #ffd34a66}
 #dGrid.bodyTab{display:flex;flex-direction:column;gap:6px;font-size:12px}
 #dGrid .skins{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #dGrid .skin{width:30px;height:30px;border-radius:50%;border:2px solid #fff8;padding:0}
@@ -181,7 +188,7 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
 #proRes button{white-space:nowrap} #proRes .big{font-size:18px;padding:12px 20px}
 #proResSet{font-size:11px;opacity:.75;max-width:360px;text-align:center;line-height:1.5}
 
-#hud:not(.hidden) ~ .credit{display:none}
+#hud:not(.hidden) ~ .credit{display:none} #dress:not(.hidden) ~ .credit{display:none}
 .credit{position:fixed;right:6px;bottom:2px;font-size:9px;opacity:.45;z-index:11;font-family:system-ui;pointer-events:none}
 </style></head>
 <body>
@@ -228,7 +235,7 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
 </div>
 <div id="viewer" class="overlay hidden"><img id="vImg" alt="찍은 사진"><div id="vScore"></div><div id="vTags"></div><div id="vNav"><button id="vPrev">◀</button><button id="vClose">닫기</button><button id="vNext">▶</button></div></div>
 <div id="dress" class="hidden">
-  <div id="dTop"><div class="logo">여친 꾸미기</div><small>화면을 끌어서 돌려 보기</small></div>
+  <div id="dTop"><div class="logo" id="dTitle">여친 꾸미기</div><small id="dHelp">화면을 끌어서 돌려 보기</small></div>
   <button id="dZoom">부위 확대 켬</button>
   <div id="dPanel" class="panel">
     <div id="dTabs"></div>
