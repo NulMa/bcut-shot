@@ -151,18 +151,26 @@ const gltfs = {};
 const load = async id => (gltfs[id] ??= await loader.loadAsync(`assets/${id}.glb`));
 const put = id => { const o = gltfs[id].scene.clone(true); o.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } }); return o; };
 
-// 행인 옷 색을 저채도(채도 35%)·저대비(중간 회색 쪽으로 35% 당김)로. 꼭짓점 색(선형)을 sRGB 로 바꿔 계산 후 되돌림
-function muteColors(root, sat = 0.6, con = 0.82, mid = 0.42) {
-  const c = new THREE.Color();
+// 행인 옷 색은 저채도(50%)·저대비(중간 회색 쪽으로 18% 당김). 피부는 채도 80% 로 남겨 흑백 인형처럼 안 보이게.
+// 피부 판정: 살색(붉은기 > 초록 > 파랑, 밝음) + 머리·목·손 뼈에 붙은 꼭짓점 (카멜 코트처럼 색만 비슷한 옷은 제외)
+const SKIN_BONE = /head|neck|hand|thumb|index|middle|ring|pinky|finger/i;
+function muteColors(root, sat = 0.5, con = 0.82, mid = 0.42, skinSat = 0.8) {
+  const c = new THREE.Color(), hsl = {};
   root.traverse(o => {
     const a = o.isMesh && o.geometry.attributes.color; if (!a || a.userData?.muted) return;
+    const names = o.isSkinnedMesh ? o.skeleton.bones.map(b => b.name) : null, si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight;
+    const skinBone = i => { if (!names || !si) return false; let best = 0, bi = 0; for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > best) { best = w; bi = si.getComponent(i, k); } } return SKIN_BONE.test(names[bi] || ''); };
+    let nSkin = 0;
     for (let i = 0; i < a.count; i++) {
       c.setRGB(a.getX(i), a.getY(i), a.getZ(i), THREE.LinearSRGBColorSpace);
       const s = c.clone().convertLinearToSRGB(), l = 0.299 * s.r + 0.587 * s.g + 0.114 * s.b;
-      for (const k of ['r', 'g', 'b']) s[k] = mid + ((l + (s[k] - l) * sat) - mid) * con;
+      s.getHSL(hsl);
+      const skin = s.r > s.g && s.g > s.b && s.r > 0.45 && hsl.h > 0.02 && hsl.h < 0.13 && hsl.s > 0.15 && hsl.l > 0.45 && skinBone(i);
+      const k = skin ? skinSat : sat, cn = skin ? 0.92 : con; if (skin) nSkin++;
+      for (const ch of ['r', 'g', 'b']) s[ch] = mid + ((l + (s[ch] - l) * k) - mid) * cn;
       s.convertSRGBToLinear(); a.setXYZ(i, s.r, s.g, s.b);
     }
-    a.needsUpdate = true; a.userData = { muted: true };
+    a.needsUpdate = true; a.userData = { muted: true, skin: nSkin };
   });
 }
 function boneMap(root) { const m = {}; root.traverse(o => { if (o.isBone && !m[o.name]) m[o.name] = o; }); return m; }
