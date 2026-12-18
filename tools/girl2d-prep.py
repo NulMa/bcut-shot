@@ -4,7 +4,7 @@
 import sys, json, numpy as np
 from PIL import Image
 SRC, OUT, META = sys.argv[1], sys.argv[2], sys.argv[3]   # 예: py tools/girl2d-prep.py "../docs/Teammate_/B컷 모음" assets/girl2d girl2d_meta.js
-OUTFITS = [('santa', '산타걸'), ('reindeer', '루돌프'), ('mustang', '무스탕'), ('coat', '코트'), ('mori', '모리')]
+OUTFITS = [('santa', '산타걸'), ('reindeer', '루돌프'), ('mustang', '무스탕'), ('coat', '코트'), ('mori', '목도리')]
 POSES = ['think', 'v', 'fheart', 'flower', 'cheek', 'smile']
 NAMES = ['고민', '브이', '손하트', '꽃받침', '볼하트', '미소']
 def measure(a):
