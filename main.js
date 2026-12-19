@@ -45,6 +45,10 @@ renderer.toneMapping = THREE.NeutralToneMapping;   // 로우폴리 원색을 덜
 renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// 건물·소품 그림자는 굽는다: 움직이지 않으니 장소·조명이 바뀔 때만 그림자 지도를 한 번 그리고 매 프레임 다시 쓴다.
+// 움직이는 것(행인·여자친구)은 그림자 지도에 넣지 않고 바닥에 눕힌 실루엣(SHADOW)으로 따로 그린다
+renderer.shadowMap.autoUpdate = false;
+const bakeShadow = () => { renderer.shadowMap.needsUpdate = true; };
 const look = new Look(renderer, { ao: !LOW, samples: LOW ? 2 : 4 });
 look.dof = 0.15;   // 배경 흐림 약하게: 어디서 찍었는지 보여야 한다 (카메라가 인물에 가까워져 같은 값이면 더 흐려진다)
 renderer.domElement.id = 'gl';
@@ -78,6 +82,39 @@ const dir = new THREE.DirectionalLight(0xfff0dd, 1.6);
 dir.position.set(4, 8, 6); dir.castShadow = true; dir.shadow.mapSize.setScalar(LOW ? 1024 : 2048); dir.shadow.bias = -0.0004; dir.shadow.normalBias = 0.02; dir.shadow.radius = 3;
 Object.assign(dir.shadow.camera, { left: -10, right: 10, top: 8, bottom: -4 });
 scene.add(hemi, dir);
+const SHADOW = {
+  color: 0x161c3c, opacity: 0.5,                     // 여자친구·행인 공통. 구운 건물 그림자(하늘빛이 채워 남색)와 같은 결
+  dir: { value: new THREE.Vector2() },               // 높이 1 m 당 바닥에서 밀리는 양 (해 반대쪽)
+  stencil: { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp },
+  angle: 0,
+};
+function syncShadowDir() {   // 해 방향 그대로면 그림자가 몸 바로 뒤로 떨어져 가려진다 → 왼쪽으로 조금 틀어 보이게
+  const a = Math.atan2(dir.position.x, dir.position.z) + 0.5; SHADOW.angle = a;
+  SHADOW.dir.value.set(-Math.sin(a), -Math.cos(a)).multiplyScalar(0.75);
+  spr?.shadow.rotation.set(-Math.PI / 2, a, 0);
+}
+const walkerShadowMat = (() => {
+  const m = new THREE.MeshBasicMaterial({ color: SHADOW.color, transparent: true, opacity: SHADOW.opacity, depthWrite: false, fog: true, ...SHADOW.stencil });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uShDir = SHADOW.dir;
+    sh.vertexShader = 'uniform vec2 uShDir;\n' + sh.vertexShader.replace('#include <project_vertex>', `
+      vec4 wp = modelMatrix * vec4(transformed, 1.0);
+      wp.xz += uShDir * max(wp.y, 0.0); wp.y = 0.012;   // 바닥(y=0)에 눕힌다
+      vec4 mvPosition = viewMatrix * wp;
+      gl_Position = projectionMatrix * mvPosition;`);
+  };
+  return m;
+})();
+function addWalkerShadow(model) {
+  const meshes = []; model.traverse(o => { if (o.isMesh) meshes.push(o); });
+  for (const o of meshes) {
+    const sm = o.isSkinnedMesh ? new THREE.SkinnedMesh(o.geometry, walkerShadowMat) : new THREE.Mesh(o.geometry, walkerShadowMat);
+    if (o.isSkinnedMesh) sm.bind(o.skeleton, o.bindMatrix);
+    sm.position.copy(o.position); sm.quaternion.copy(o.quaternion); sm.scale.copy(o.scale);
+    sm.frustumCulled = false; sm.castShadow = sm.receiveShadow = false; sm.userData.shadowOf = true;
+    o.parent.add(sm);
+  }
+}
 const LIGHT0 = { hemiC: hemi.color.clone(), hemiG: hemi.groundColor.clone(), dirI: dir.intensity, dirP: dir.position.clone() };   // 전문가 모드에서 바꾼 조명을 되돌릴 값
 
 // 고정 프레임 (세로 3:4) — HUD 가 실제로 차지한 영역을 재서, 남는 공간에 가장 크게 맞춘다
@@ -280,10 +317,12 @@ class Sprite2D {
     this.mesh = new THREE.Mesh(g, this.mat);
     // 그림자: 원 대신 그림 실루엣을 바닥에 눕혀 해 반대쪽(해는 오른쪽 앞 위)으로 늘인다
     const sg = new THREE.PlaneGeometry(SPR_H * SPR_AR, SPR_H); sg.translate(0, SPR_H / 2 - SPR_FOOT, 0);
-    this.shMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false, fog: true });
+    this.shMat = new THREE.MeshBasicMaterial({ color: SHADOW.color, transparent: true, opacity: SHADOW.opacity, alphaTest: 0.35, depthWrite: false, fog: true, ...SHADOW.stencil });
+    this.shMat.onBeforeCompile = sh => {   // 그림은 모양(투명도)만 쓰고 색은 공용 그림자색 그대로 → 행인 그림자와 같은 색
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.a *= texture2D( map, vMapUv ).a;');
+    };
     this.shadow = new THREE.Mesh(sg, this.shMat);
-    const LP = dir.position, ang = Math.atan2(LP.x, LP.z) + 0.5;   // 해 방향 그대로면 바로 뒤로 떨어져 몸에 가려진다 → 왼쪽으로 조금 더 틀어 보이게
-    this.shadow.rotation.order = 'YXZ'; this.shadow.rotation.set(-Math.PI / 2, ang, 0);
+    this.shadow.rotation.order = 'YXZ'; this.shadow.rotation.set(-Math.PI / 2, SHADOW.angle, 0);
     this.shLen = 0.75; this.shadow.position.y = 0.012;
     this.setTint('market');
     this.root = new THREE.Group(); this.root.add(this.mesh, this.shadow); this.root.visible = false;
@@ -318,7 +357,7 @@ class Sprite2D {
     const sq = u >= 1 && this.sqT > 0 ? Math.sin(Math.PI * (1 - this.sqT / 0.14)) * 0.07 : 0;
     this.mesh.scale.set(Math.max(0.04, Math.abs(Math.cos(Math.PI * u))) * (1 + sq * 0.6) * this.mir, 1 - sq, 1);
     this.mesh.position.y = 0.16 * hop + land + lift;
-    this.shadow.scale.set(this.mesh.scale.x, this.shLen * (1 + hop * 0.15), 1); this.shMat.opacity = 0.55 - 0.25 * hop;
+    this.shadow.scale.set(this.mesh.scale.x, this.shLen * (1 + hop * 0.15), 1); this.shMat.opacity = SHADOW.opacity * (1 - 0.45 * hop);
   }
   // 판정용 사각형: 그림의 실제 불투명 경계(반전·뒤집기 폭 반영)
   worldRect() {
@@ -393,7 +432,8 @@ function halfWidthAt(z) { return Math.tan(camera.fov * D2R / 2) * (camera.positi
 function spawnWalker(bg = false, x0 = null) {
   const t = walkerTemplates[Math.floor(Math.random() * walkerTemplates.length)];
   const model = SkeletonUtils.clone(t.scene);
-  model.traverse(o => { if (o.isMesh) { o.castShadow = !bg; o.frustumCulled = false; } });
+  model.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });   // 그림자 지도엔 안 넣고 실루엣으로
+  addWalkerShadow(model);
   const near = !bg && Math.random() < 0.28;   // 앞 행인은 카메라 바로 앞이라 크게 가린다 → 빈도는 조금 낮춤
   const z = bg ? -5 - Math.random() * 15 : near ? 1.0 + Math.random() * 0.8 : -1.6 - Math.random() * 1.6;
   const dirX = Math.random() < 0.5 ? 1 : -1;
@@ -634,6 +674,7 @@ function setPlace(i) {
   setSky(place.bg);
   hemi.intensity = place.id === 'library' ? 1.4 : 1.05;
   spr?.setTint(place.id);
+  bakeShadow();
 }
 function begin() {
   if (mode === 'pro') return beginPro();
@@ -885,11 +926,12 @@ function applyScene() {
   dir.position.set(sc.backlit ? -2 : 4, T === 'sunset' ? 3 : 8, sc.backlit ? -8 : 6);
   stage.group.scale.x = sc.mirror ? -1 : 1;   // 건물 배치 좌우 반전
   stage.group.traverse(o => { if (o.userData.snow) o.visible = sc.weather === 'snow'; });
+  syncShadowDir(); bakeShadow();
   girl.x = girl.xT = sc.girlX; director.force = sc.pose; director.queue = []; director.cur = null;
 }
 function restoreNormal() {
   mode = 'normal'; sc = null; director.force = null; director.queue = []; director.cur = null; girl.x = girl.xT = 0;
-  hemi.color.copy(LIGHT0.hemiC); hemi.groundColor.copy(LIGHT0.hemiG); dir.intensity = LIGHT0.dirI; dir.position.copy(LIGHT0.dirP);
+  hemi.color.copy(LIGHT0.hemiC); hemi.groundColor.copy(LIGHT0.hemiG); dir.intensity = LIGHT0.dirI; dir.position.copy(LIGHT0.dirP); syncShadowDir(); bakeShadow();
   for (const b of Object.values(built)) { b.group.scale.x = 1; b.group.traverse(o => { if (o.userData.snow) o.visible = true; }); }
   $('pro').classList.add('hidden'); $('proRes').classList.add('hidden'); $('proEnd').classList.add('hidden');
   setPlace(placeIdx);
@@ -1058,6 +1100,7 @@ function loop() {
   // 장소 3곳을 만들고 각각 썸네일을 찍어 둔다
   for (const p of PLACES) { const b = buildPlace(p.id, put); scene.add(b.group); built[p.id] = b; }
   girl = new Girl(gfG); scene.add(girl.root);
+  syncShadowDir();
   spr = new Sprite2D(); scene.add(spr.root); await spr.ready; spr.show(preset, 'think', true);
   director = new Director(girl);
   if (!SPRITE_ON) {   // 3D 옷 조각은 ?sprite=0 (예전 3D) 일 때만 받는다

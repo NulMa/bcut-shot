@@ -115,7 +115,7 @@ export class Look {
     this.size.copy(s);
     for (const t of this.rts || []) t.dispose();
     const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), { type: THREE.HalfFloatType, depthBuffer: false, ...o });
-    this.scene = rt(s.x, s.y, { depthBuffer: true, samples: this.samples, depthTexture: new THREE.DepthTexture(s.x, s.y) });
+    this.scene = rt(s.x, s.y, { depthBuffer: true, stencilBuffer: true, samples: this.samples, depthTexture: (() => { const d = new THREE.DepthTexture(s.x, s.y, THREE.UnsignedInt248Type); d.format = THREE.DepthStencilFormat; return d; })() });
     this.half = rt(s.x / 2, s.y / 2); this.quarter = rt(s.x / 4, s.y / 4);
     this.ao = this.aoOn ? rt(s.x / 2, s.y / 2, { type: THREE.UnsignedByteType }) : null;
     this.bd = [4, 8, 16, 32].map(k => rt(s.x / k, s.y / k));      // 블룸 축소 단계
