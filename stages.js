@@ -276,7 +276,7 @@ export function buildPlace(id, put) {
     group.add(bulbs(dl, dc, 0.3, 2.0));
     // 회랑 위 사람들 (난간에 기대 내려다봄): 실루엣 판
     { const pm = new THREE.MeshLambertMaterial({ color: 0x4a3a36 });
-      for (let i = 0; i < 14; i++) { const x = -SIDE + 1 + Math.random() * (2 * SIDE - 2); if (Math.abs(x - 3.2) < 2) continue;
+      for (let i = 0; i < 14; i++) { const x = -SIDE + 1 + Math.random() * (2 * SIDE - 2); if (Math.abs(x - 2.75) < 2) continue;
         const b = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.2, 0.3), pm); b.position.set(x, MZ + 0.6, BACK - 0.6 - Math.random() * 2); group.add(b);
         const h = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.28), new THREE.MeshLambertMaterial({ color: 0xd8b090 })); h.position.set(x, MZ + 1.37, b.position.z); group.add(h); } }
     // 지하층 벽(회랑 아래): 책장 + 1층: 낮은 책장·가게 불빛, 그 위 큰 창
@@ -304,9 +304,10 @@ export function buildPlace(id, put) {
       const sh = new THREE.Shape(); p.forEach((q, i) => sh[i ? 'lineTo' : 'moveTo'](q.x, q.z));
       const cap = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshLambertMaterial({ color: 0x5a3820 })); cap.rotation.x = -Math.PI / 2; cap.position.set(x, h, z); group.add(cap);
     };
-    towerOf(6.8, -23.5, 6.4, 5.4, 13);     // 주 탑 (에스컬레이터 옆, 이름 글자)
+    const TX = 7.2;   // 주 탑 x: 에스컬레이터(x 1.3~4.2)와 0.3 m 띄운다 (예전엔 1 m 겹쳤다). 가까워진 카메라에도 틀 안에 들게 폭을 줄였다
+    towerOf(TX, -23.5, 5.4, 5.4, 13);     // 주 탑 (에스컬레이터 옆, 이름 글자)
     towerOf(-12, -21, 4.6, 4.6, 13);      // 왼쪽 탑
-    add(letters('달마당 도서관', 6.4, 1.25, '#fff0c4', 1.6), 6.8, 11.7, -23.5 + 2.76);
+    add(letters('달마당 도서관', 5.4, 1.06, '#fff0c4', 1.6), TX - 0.3, 11.7, -23.5 + 2.76);
     // 에스컬레이터 한 쌍: 지하 바닥 → 1층 회랑 끝(높이 6) 약 30°. 위 끝은 회랑 바닥 끝 띠 속으로, 아래 끝은 바닥 승강판으로 마감
     const stepTex = (() => { const c = document.createElement('canvas'); c.width = 16; c.height = 64; const g = c.getContext('2d');
       for (let i = 0; i < 8; i++) { g.fillStyle = '#9aa0a8'; g.fillRect(0, i * 8, 16, 6); g.fillStyle = '#3a3e46'; g.fillRect(0, i * 8 + 6, 16, 2); }
@@ -315,7 +316,7 @@ export function buildPlace(id, put) {
     stepTex.repeat.set(1, len / 0.4 / 8); esc.push(stepTex);
     const steel = new THREE.MeshLambertMaterial({ color: 0xd0d4da }), dark = new THREE.MeshLambertMaterial({ color: 0x2a2d33 });
     const hp = [], hc = [];
-    for (const ex of [2.4, 3.9]) {   // 인물(가운데)에 가리지 않게 오른쪽
+    for (const ex of [2.0, 3.5]) {   // 인물(가운데)에 가리지 않게 오른쪽
       const g = new THREE.Group(); g.position.set(ex, rise / 2, (z0 + z1) / 2); g.rotation.x = ang; group.add(g);
       const body = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, len), steel); body.position.y = -0.5; body.castShadow = true; g.add(body);
       const steps = new THREE.Mesh(new THREE.PlaneGeometry(1.0, len), new THREE.MeshLambertMaterial({ map: stepTex })); steps.rotation.x = -Math.PI / 2; steps.position.y = -0.04; g.add(steps);
