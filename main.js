@@ -333,8 +333,8 @@ class Sprite2D {
 }
 let spr = null;
 const use2d = () => SPRITE_ON && spr && mode === 'normal';   // 일반 모드는 꾸미기 화면까지 2D, 전문가 모드는 3D
-const gRect = () => use2d() ? spr.screenRect() : gRect();
-const gHead = () => use2d() ? spr.headPoint() : gHead();
+const gRect = () => use2d() ? spr.screenRect() : girl.screenRect();
+const gHead = () => use2d() ? spr.headPoint() : girl.headPoint();
 const PZ = id => (use2d() ? SPR_P[id] : POSES[id]);
 const shownPose = () => (use2d() && spr.key ? spr.key.slice(spr.key.indexOf('_') + 1) : director.pose);   // 판정은 화면에 보이는 그림 기준
 const posed = () => shownPose() === mission && (!use2d() || spr.u >= 1);   // 미션 포즈 완성 (뒤집기 끝)   // 지금 화면의 포즈 정의 (2D 그림 / 3D 뼈)
