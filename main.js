@@ -725,7 +725,11 @@ function openViewer(i) {
 $('vClose').onclick = () => $('viewer').classList.add('hidden');
 $('vPrev').onclick = () => openViewer(vIdx - 1);
 $('vNext').onclick = () => openViewer(vIdx + 1);
-$('vImg').onclick = () => $('viewer').classList.add('hidden');
+// 사진을 누르면 화면 가득 크게 (뷰어 사진·공유 카드 모두)
+function zoomPhoto(src) { if (!src) return; $('zImg').src = src; $('zoom').hidden = false; }
+$('vImg').onclick = () => zoomPhoto($('vImg').src);
+$('card').onclick = () => zoomPhoto($('card').src);
+$('zoom').onclick = () => { $('zoom').hidden = true; };
 
 // ---------- 결과 카드 (C-5): 이미지로 저장 + 링크 공유 ----------
 let lastResult = null;
@@ -1027,6 +1031,7 @@ mountSoundPanel($('mute'));
 const backA = document.querySelector('.back');
 function goBack() {
   sfx.play('click');
+  if (!$('zoom').hidden) { $('zoom').hidden = true; return; }
   if (!$('viewer').classList.contains('hidden')) { $('viewer').classList.add('hidden'); return; }
   if (!$('pick').classList.contains('hidden')) showDress();
   else if (!$('end').classList.contains('hidden')) { $('end').classList.add('hidden'); showPick(); }

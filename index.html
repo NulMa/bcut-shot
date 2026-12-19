@@ -72,7 +72,12 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
   #info{grid-template-columns:1fr}
 }
 /* 오버레이 */
-.overlay{background:#0b0e1ee8;font-family:'Galmuri11',sans-serif}
+.overlay{background:#0b0e1ee8;font-family:'Galmuri11',sans-serif;inset:-4px;padding-left:24px;padding-right:24px}   /* 화면 폭이 소수점이면 가장자리 한 줄이 비쳐 보였다 → 4px 넉넉히 덮는다 */
+#zoom{position:fixed;inset:-4px;z-index:90;background:#000;display:flex;align-items:center;justify-content:center;cursor:zoom-out}
+#zoom[hidden]{display:none}
+#zoom img{max-width:100%;max-height:100%;object-fit:contain}
+#zoom p{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#fff9;font:12px 'Galmuri11',sans-serif}
+#vImg,#card{cursor:zoom-in}
 .logo{font-family:'Galmuri14','Galmuri11';font-size:34px;line-height:1.2;color:#ff9ec4;text-shadow:3px 3px 0 #6a2a52,0 0 18px #ff6fae88}
 .logo small{display:block;font-size:22px;color:#ffe07a;text-shadow:2px 2px 0 #6a4a12}
 .big{font-size:20px;padding:12px 30px;border-radius:12px;background:linear-gradient(#ff8db8,#e0507f);border:3px solid #ffe07a;box-shadow:0 4px 0 #6a2a52}
@@ -187,7 +192,7 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
 #gallery div{width:58px;padding:3px!important;text-align:center!important;cursor:pointer}
 #gallery img{max-height:none!important;aspect-ratio:3/4;margin-bottom:2px!important}
 #viewer{z-index:70;background:#0b0e1ef5;gap:10px}
-#vImg{width:min(80vw,360px);max-height:62vh;object-fit:contain;border-radius:8px;box-shadow:0 4px 14px #0008}
+#vImg{width:min(94vw,520px);max-height:70vh;object-fit:contain;border-radius:8px;box-shadow:0 4px 14px #0008}
 #vScore{font-size:20px;color:#ffe07a}
 #vTags{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:360px}
 #vTags span{font-size:12px;padding:4px 9px;border-radius:12px;background:#1b2246;border:1px solid currentColor}
@@ -290,6 +295,7 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
   <input id="linkBox" readonly hidden>
   <div id="endBtns"><button class="big" id="retry">다시 찍기</button><button class="big" id="change" style="background:linear-gradient(#7d8cff,#4b5ad9)">장소 변경</button><button class="big" id="dressBtn" style="background:linear-gradient(#9be07a,#4fae3a)">옷 바꾸기</button></div>
 </div>
+<div id="zoom" hidden><img id="zImg" alt="크게 보기"><p>아무 데나 누르면 닫혀요</p></div>
 <div id="viewer" class="overlay hidden"><img id="vImg" alt="찍은 사진"><div id="vScore"></div><div id="vTags"></div><div id="vNav"><button id="vPrev">◀</button><button id="vClose">닫기</button><button id="vNext">▶</button></div></div>
 <div id="dress" class="hidden">
   <div id="dTop"><div class="logo" id="dTitle">여친 꾸미기</div><small id="dHelp">화면을 끌어서 돌려 보기</small></div>
