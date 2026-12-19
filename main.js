@@ -850,7 +850,10 @@ addEventListener('pointerup', () => { dragX = null; });
 // 설정을 맞춰 찍으면 설정마다 "이 상황에 맞는 값과 이유" 를 보여 준다. 점수·시간 제한·장 수 제한 없음
 const post = new PRO.ProPost(renderer);
 let sc = null, ps = PRO.defaults(), pCtl = 'iso', nSit = 0;
-const proView = () => mode === 'pro' && sc && (state === 'play' || state === 'proRes');
+// 전문가 모드 한 판 = 상황 3개 × 사진 1장, 점수는 평균. 장마다 다시 찍기 1번
+const PRO_N = 3, PRO_BEST = 'p3-pro-best';
+let proRound = [], proCur = null, proRetry = 1;
+const proView = () => mode === 'pro' && sc && (state === 'play' || state === 'proRes' || state === 'proEnd');
 const proRoll = () => sc.roll0 + PRO.get(ps, 'lvl');
 const lensV = () => 2 * Math.atan(18 / (26 * PRO.get(ps, 'zoom')));   // 세로 3:4 프레임의 세로 화각 (26mm 환산 = 1x)
 function proCam(W, H) {
@@ -879,11 +882,11 @@ function restoreNormal() {
   mode = 'normal'; sc = null; director.force = null; director.queue = []; director.cur = null; girl.x = girl.xT = 0;
   hemi.color.copy(LIGHT0.hemiC); hemi.groundColor.copy(LIGHT0.hemiG); dir.intensity = LIGHT0.dirI; dir.position.copy(LIGHT0.dirP);
   for (const b of Object.values(built)) { b.group.scale.x = 1; b.group.traverse(o => { if (o.userData.snow) o.visible = true; }); }
-  $('pro').classList.add('hidden'); $('proRes').classList.add('hidden');
+  $('pro').classList.add('hidden'); $('proRes').classList.add('hidden'); $('proEnd').classList.add('hidden');
   setPlace(placeIdx);
 }
 function beginPro() {
-  mode = 'pro'; shots = []; nSit = 0;
+  mode = 'pro'; shots = []; nSit = 0; proRound = []; $('proEnd').classList.add('hidden');
   for (const w of walkers) scene.remove(w.model);
   walkers = [];
   for (const id of ['title', 'pick', 'end', 'hud']) $(id).classList.add('hidden');
@@ -892,9 +895,9 @@ function beginPro() {
   sfx.bgm('bgm_xmas_street');
 }
 function nextScenario() {
-  sc = PRO.makeScenario(PLACES); applyScene(); nSit++;
+  sc = PRO.makeScenario(PLACES); applyScene(); nSit++; proRetry = 1; proCur = null;
   $('proRes').classList.add('hidden'); state = 'play';
-  $('proSit').innerHTML = `<b>📷 상황 ${nSit}</b> ${place.short} · ${PRO.TIME_NAME[sc.time]} · ${PRO.WEATHER_NAME[sc.weather]}${sc.backlit ? ' · 🔆 역광' : ''}${sc.motion ? ' · 🦘 점프 중' : ''}<br>조명: ${sc.light} · 인물까지 약 ${Math.round(sc.dist * 2) / 2}m`;
+  $('proSit').innerHTML = `<b>📷 상황 ${nSit}/${PRO_N}</b> ${place.short} · ${PRO.TIME_NAME[sc.time]} · ${PRO.WEATHER_NAME[sc.weather]}${sc.backlit ? ' · 🔆 역광' : ''}${sc.motion ? ' · 🦘 점프 중' : ''}<br>조명: ${sc.light} · 인물까지 약 ${Math.round(sc.dist * 2) / 2}m`;
   proSel(pCtl); layout();
 }
 function proChips() {
@@ -924,20 +927,41 @@ function drawLevel() {
   ctx.rotate(a); ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(L, 0); ctx.stroke();
   ctx.restore();
 }
-// 찍은 사진만 보여 준다 (평가·점수 없음)
+// 한 장 채점: 밝기·색감·초점·흔들림·구도·수평 (pro.js grade)
 function proShot() {
-  const img = capture();
+  const img = capture(), Fr = F(), G = gRect();
+  const g = PRO.grade(sc, ps, { fx: proFx(), comp: composition(), size: G.h / Fr.h, roll: proRoll(), frameH: frame.h });
+  proCur = { img, ...g, set: PRO.CTRL.filter(c => !['pan', 'lvl', 'tilt'].includes(c.id)).map(c => `${c.name} ${c.fmt(PRO.val(c, ps[c.id]))}`).join(' · ') };
   shots.push(1); flash = 1; sfx.play('shutter');
   state = 'proRes'; guardTap($('proRes'));
   $('proResImg').src = img;
-  $('proResSet').textContent = PRO.CTRL.filter(c => !['pan', 'lvl', 'tilt'].includes(c.id)).map(c => `${c.name} ${c.fmt(PRO.val(c, ps[c.id]))}`).join(' · ');
+  $('proResScore').textContent = `상황 ${nSit}/${PRO_N} · ${g.score}점`;
+  $('proResTags').innerHTML = g.items.map(i => `<span class="${i.pts >= i.max ? 'good' : 'bad'}">${i.name} <b>${i.pts}/${i.max}</b></span>`).join('');
+  const tips = g.items.filter(i => i.tip).sort((x, y) => (y.max - y.pts) - (x.max - x.pts)).slice(0, 2);
+  $('proResTip').innerHTML = tips.length ? tips.map(i => `💡 ${i.tip}`).join('<br>') : '✨ 완벽해요! 장인의 한 장.';
+  $('proResSet').textContent = proCur.set;
+  $('proAgain').hidden = proRetry <= 0;
+  $('proAgain').textContent = `↩ 다시 찍기 (${proRetry}번 남음)`;
+  $('proNext').textContent = nSit >= PRO_N ? '이 사진으로 · 결과 보기 ▶' : '이 사진으로 ▶';
   $('proRes').classList.remove('hidden');
+}
+// 3장 결과: 평균 점수 + 최고 기록
+function proFinish() {
+  const avg = Math.round(proRound.reduce((a, r) => a + r.score, 0) / proRound.length);
+  const best = Math.max(avg, +(localStorage.getItem(PRO_BEST) || 0)); localStorage.setItem(PRO_BEST, best);
+  const title = avg >= 95 ? '사진 장인' : avg >= 85 ? '프로 작가' : avg >= 70 ? '꽤 하는 사람' : avg >= 50 ? '수습 작가' : '아직 연습 중';
+  $('proEndTitle').textContent = `평균 ${avg}점 · ${title}`;
+  $('proEndSub').textContent = `최고 기록 ${best}점${avg >= best && proRound.length ? ' · 새 기록!' : ''}`;
+  $('proEndList').innerHTML = proRound.map((r, i) => `<div class="pe"><img src="${r.img}" alt=""><b>${i + 1}. ${r.score}점</b><small>${r.items.filter(x => x.pts < x.max).map(x => `${x.name} ${x.pts}/${x.max}`).join(' · ') || '만점'}</small></div>`).join('');
+  state = 'proEnd'; $('proEnd').classList.remove('hidden'); guardTap($('proEnd')); sfx.play('clear');
 }
 $('proChips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sfx.play('click'); proSel(b.dataset.c); } });
 $('proRange').addEventListener('input', e => { ps[pCtl] = +e.target.value; proHud(); });
 $('proShutter').addEventListener('pointerdown', e => { e.preventDefault(); shoot(); });
-$('proNext').onclick = () => { sfx.play('click'); nextScenario(); };
-$('proAgain').onclick = () => { sfx.play('click'); $('proRes').classList.add('hidden'); state = 'play'; };
+$('proNext').onclick = () => { sfx.play('click'); if (proCur) proRound.push(proCur); $('proRes').classList.add('hidden'); if (nSit >= PRO_N) proFinish(); else nextScenario(); };
+$('proAgain').onclick = () => { if (proRetry <= 0) return; sfx.play('click'); proRetry--; proCur = null; $('proRes').classList.add('hidden'); state = 'play'; };
+$('proEndAgain').onclick = () => { sfx.play('click'); beginPro(); };
+$('proEndQuit').onclick = () => { sfx.play('click'); $('proEnd').classList.add('hidden'); restoreNormal(); state = 'ready'; $('title').classList.remove('hidden'); };
 $('proQuit').onclick = () => { sfx.play('click'); restoreNormal(); state = 'ready'; $('title').classList.remove('hidden'); };
 
 // ---------- 입력 ----------
@@ -1032,7 +1056,7 @@ function loop() {
   catch { await girl.ward.apply(await defaultOutfit()); }
   makeThumbs();
   setPlace(placeIdx);   // 공유 링크로 들어오면 친구가 찍은 장소부터
-  if (params.has("debug")) window.__dbg = { scene, camera, built, THREE, girl, spr: () => spr, look, renderer, PRO, pro: () => ({ sc, ps }), proHud: () => proHud() };
+  if (params.has("debug")) window.__dbg = { scene, camera, built, THREE, girl, spr: () => spr, look, renderer, PRO, pro: () => ({ sc, ps }), comp: () => ({ F: F(), G: gRect(), c: composition() }), proHud: () => proHud() };
   walkerTemplates = await Promise.all(WALKER_IDS.map(load));
   for (const t of walkerTemplates) muteColors(t.scene);
   sfx.preload(['shutter', 'click', 'select', 'clear']);

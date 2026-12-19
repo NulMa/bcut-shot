@@ -189,6 +189,17 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
 #proRes{z-index:60;overflow:auto;background:#0b0e1e;justify-content:center;gap:12px}
 #proResImg{width:min(78vw,360px);max-height:68vh;object-fit:contain;border-radius:8px;box-shadow:0 4px 14px #0008}
 #proRes button{white-space:nowrap} #proRes .big{font-size:18px;padding:12px 20px}
+#proResScore{font-size:20px;font-weight:700;color:#ffe07a}
+#proResTags{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:360px}
+#proResTags span{font-size:12px;padding:4px 9px;border-radius:12px;background:#1b2246;border:1px solid currentColor} #proResTags b{margin-left:3px}
+#proResTip{font-size:13px;line-height:1.5;max-width:340px;text-align:left;background:#1b2246;border-radius:10px;padding:8px 12px}
+#proEnd{z-index:61;overflow:auto;background:#0b0e1e;justify-content:center;gap:12px}
+#proEnd .big{font-size:18px;padding:12px 20px}
+#proEndSub{font-size:14px;opacity:.85}
+#proEndList{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:380px;width:92vw}
+#proEndList .pe{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+#proEndList img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px}
+#proEndList b{font-size:14px;color:#ffe07a} #proEndList small{font-size:10px;opacity:.8;line-height:1.35}
 #proResSet{font-size:11px;opacity:.75;max-width:360px;text-align:center;line-height:1.5}
 
 #hud:not(.hidden) ~ .credit{display:none} #dress:not(.hidden) ~ .credit{display:none}
@@ -253,13 +264,22 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
     <div id="proGuide" class="panel"></div>
     <div id="proSlider"><input type="range" id="proRange"><b id="proVal"></b></div>
     <div id="proChips"></div>
-    <div id="proCtl"><div id="proTip">점수 없음 · 연습용<br>맞춰 보고 찍어 보기</div><button id="proShutter" aria-label="셔터"></button><button id="proQuit">그만하기</button></div>
+    <div id="proCtl"><div id="proTip">3장 평균 점수<br>장마다 다시 찍기 1번</div><button id="proShutter" aria-label="셔터"></button><button id="proQuit">그만하기</button></div>
   </div>
 </div>
 <div id="proRes" class="overlay hidden">
   <img id="proResImg" alt="찍은 사진">
+  <div id="proResScore"></div>
+  <div id="proResTags"></div>
+  <div id="proResTip"></div>
   <div id="proResSet"></div>
   <div style="display:flex;gap:8px"><button id="proAgain" style="padding:10px 14px;border-radius:12px;background:#1b2246;border:2px solid #3a4580">↩ 다시 맞춰 보기</button><button class="big" id="proNext">다음 상황 ▶</button></div>
+</div>
+<div id="proEnd" class="overlay hidden">
+  <div class="logo" id="proEndTitle" style="font-size:24px"></div>
+  <div id="proEndSub"></div>
+  <div id="proEndList"></div>
+  <div style="display:flex;gap:8px"><button id="proEndQuit" style="padding:10px 14px;border-radius:12px;background:#1b2246;border:2px solid #3a4580">그만하기</button><button class="big" id="proEndAgain">새 3장 찍기 ▶</button></div>
 </div>
 <div id="toast"></div>
 <div class="credit">3D by Polyfork (polyfork.dev) CC BY 4.0 · SFX OpenGameArt CC0 · BGM OpenTracks · Galmuri OFL</div>
