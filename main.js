@@ -645,7 +645,7 @@ function begin() {
   for (const id of ['title', 'pick', 'end']) $(id).classList.add('hidden');
   $('hud').classList.remove('hidden');
   layout();
-  sfx.bgm('bgm_xmas_street');
+  sfx.bgm(place.bgm);   // 장소마다 다른 곡
 }
 // 모바일: 셔터에서 손을 뗄 때 0.1~0.3초 뒤 같은 자리에 click 이 한 번 더 온다.
 // 마지막 셔터로 결과창이 뜨면 그 click 이 셔터 자리의 "다시 찍기"에 떨어져 결과창이 바로 사라졌다 → 뜬 직후 잠깐 입력을 막는다
@@ -872,7 +872,7 @@ function proCam(W, H) {
 }
 function proFx() { return PRO.effects(sc, ps, frame.h / (2 * sc.dist * Math.tan(lensV() / 2)), frame.h); }
 function applyScene() {
-  setPlace(sc.placeIdx);
+  setPlace(sc.placeIdx); sfx.bgm(place.bgm);   // 상황의 장소가 바뀌면 곡도 바뀐다
   const indoor = sc.weather === 'in', T = sc.time;
   const bg = indoor || T === 'night' ? place.bg : T === 'sunset' ? (sc.weather === 'clear' ? 0xe8956a : 0xa08a90) : { clear: 0x8fc0ff, cloudy: 0xaeb8c6, snow: 0xc3ccd8 }[sc.weather];
   setSky(bg);
@@ -898,7 +898,6 @@ function beginPro() {
   for (const id of ['title', 'pick', 'end', 'hud']) $(id).classList.add('hidden');
   $('pro').classList.remove('hidden');
   proChips(); nextScenario();
-  sfx.bgm('bgm_xmas_street');
 }
 function nextScenario() {
   sc = PRO.makeScenario(PLACES); applyScene(); nSit++; proRetry = 1; proCur = null;

@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 
 export const PLACES = [
-  { id: 'market', name: '압구정 현다이 크리스마스', lines: ['압구정', '현다이', '크리스마스'], short: '압구정 현다이', lv: '★☆☆ 행인 적음', ref: '야외 마켓 · 회전목마 · 대형 트리', tip: '트리 전구가 반짝일 때!',
+  { id: 'market', bgm: 'bgm_xmas_street', name: '압구정 현다이 크리스마스', lines: ['압구정', '현다이', '크리스마스'], short: '압구정 현다이', lv: '★☆☆ 행인 적음', ref: '야외 마켓 · 회전목마 · 대형 트리', tip: '트리 전구가 반짝일 때!',
     spawn: [1.5, 3.2], speed: 1.0, hlName: '트리 조명 반짝', bg: 0x0d1430 },
-  { id: 'library', name: '코엑쑤 달마당 도서관', lines: ['코엑쑤', '달마당', '도서관'], short: '달마당 도서관', lv: '★★☆ 행인 보통', ref: '거대한 책장 · 천장의 별', tip: '천장의 별이 켜질 때!',
+  { id: 'library', bgm: 'bgm_xmas_wishes', name: '코엑쑤 달마당 도서관', lines: ['코엑쑤', '달마당', '도서관'], short: '달마당 도서관', lv: '★★☆ 행인 보통', ref: '거대한 책장 · 천장의 별', tip: '천장의 별이 켜질 때!',
     spawn: [1.0, 2.3], speed: 1.15, hlName: '별이 반짝', bg: 0x222c4c },
-  { id: 'facade', name: '구세계 미디어 파사드', lines: ['구세계', '미디어', '파사드'], short: '구세계 파사드', lv: '★★★ 행인 많음', ref: '건물 전광판 불꽃놀이', tip: '전광판 불꽃이 터질 때!',
+  { id: 'facade', bgm: 'bgm_yuki_machi', name: '구세계 미디어 파사드', lines: ['구세계', '미디어', '파사드'], short: '구세계 파사드', lv: '★★★ 행인 많음', ref: '건물 전광판 불꽃놀이', tip: '전광판 불꽃이 터질 때!',
     spawn: [0.65, 1.6], speed: 1.35, hlName: '불꽃 팡!', bg: 0x070a1a },
 ];
 
