@@ -335,7 +335,9 @@ let spr = null;
 const use2d = () => SPRITE_ON && spr && mode === 'normal';   // 일반 모드는 꾸미기 화면까지 2D, 전문가 모드는 3D
 const gRect = () => use2d() ? spr.screenRect() : gRect();
 const gHead = () => use2d() ? spr.headPoint() : gHead();
-const PZ = id => (use2d() ? SPR_P[id] : POSES[id]);   // 지금 화면의 포즈 정의 (2D 그림 / 3D 뼈)
+const PZ = id => (use2d() ? SPR_P[id] : POSES[id]);
+const shownPose = () => (use2d() && spr.key ? spr.key.slice(spr.key.indexOf('_') + 1) : director.pose);   // 판정은 화면에 보이는 그림 기준
+const posed = () => shownPose() === mission && (!use2d() || spr.u >= 1);   // 미션 포즈 완성 (뒤집기 끝)   // 지금 화면의 포즈 정의 (2D 그림 / 3D 뼈)
 const gEyes = () => use2d() || girl.eyes;   // 그림은 눈을 감지 않는다 (윙크는 포즈)
 
 // ---------- 포즈 시퀀서 (가끔 옆으로 자리를 옮겨 구도가 바뀐다) ----------
@@ -432,7 +434,7 @@ function newMission() {
   mission = pool[Math.floor(Math.random() * pool.length)];
   const p = PZ(mission);
   $('mIcon').textContent = p.icon;
-  $('mName').textContent = `${p.name} (+${TIER_SCORE[p.tier]})`;
+  $('mName').textContent = p.name;
   if (state === 'play') layout();   // 카드 줄 수가 바뀌면 프레임 재계산
 }
 
@@ -443,44 +445,45 @@ function composition() {
   const cx = G.x + G.w / 2;
   const third = Math.abs(cx - (Fr.x + Fr.w / 3)) < Fr.w * 0.06 || Math.abs(cx - (Fr.x + Fr.w * 2 / 3)) < Fr.w * 0.06;
   const center = Math.abs(cx - (Fr.x + Fr.w / 2)) < Fr.w * 0.08;
-  return third ? { grade: 'PERFECT', label: '최고', cls: 'good', s: 35, third: true } : center ? { grade: 'GOOD', label: '좋음', cls: 'mid', s: 28 } : { grade: 'OK', label: '보통', cls: 'mid', s: 25 };
+  return third ? { grade: 'PERFECT', label: '최고', cls: 'good', s: 30, third: true } : center ? { grade: 'GOOD', label: '좋음', cls: 'mid', s: 24 } : { grade: 'OK', label: '보통', cls: 'mid', s: 20 };
 }
+// 행인 점수 (15점 만점): 바로 앞 사람이 여친을 가리면 크게, 여친과 겹치면 중간, 틀 가장자리만 스치면 조금 깎는다
+const CROWD_MAX = 15;
 function crowd() {
   const Fr = F(), G = gRect();
-  let bombs = 0, block = false;
+  let edge = 0, onGirl = 0, block = false;
   for (const w of walkers) {
     if (w.bg) continue;
     const R = rectOf(w.model, w.bones, 0.15);
-    if (overlap(R, Fr)) bombs++;
-    if (w.near && overlap(R, G)) block = true;
+    if (!overlap(R, Fr)) continue;
+    if (overlap(R, G)) { if (w.near) block = true; else onGirl++; } else edge++;
   }
-  return { bombs, block };
+  const pts = block ? -20 : Math.max(-10, CROWD_MAX - 8 * onGirl - 4 * edge);
+  return { edge, onGirl, block, bombs: edge + onGirl, pts };
 }
 
+const PTS = { comp: 30, pose: 30, bg: 25 };   // + 행인 15 = 100
 function judge() {
-  const c = composition(), notes = []; let s = c.s;
-  const N = (t, ok) => notes.push({ t, ok });
-  if (c.grade === 'MISS') return { score: 0, notes: [{ t: '여친이 프레임 밖', ok: false }], react: '어디 찍어?' };
-  N(c.third ? '구도 최고 (삼분할)' : c.grade === 'CUT' ? '몸이 잘림' : '구도 좋음', c.grade !== 'CUT');
-  if (!gEyes()) { s -= 25; N('눈 감음', false); }
-  const P = PZ(director.pose) || {};
-  if (director.pose === mission) {
-    const bonus = TIER_SCORE[P.tier];
-    if (P.air) {
-      const peak = 1 - Math.min(1, Math.abs(director.t / director.cur.dur - 0.5) * 2.5);
-      const b = Math.round(bonus * (0.5 + 0.5 * peak)); s += b; N(`포즈 ${P.name}${peak > 0.8 ? ' (최고점)' : ''}`, true);
-    } else { s += bonus; N(`포즈 ${P.name}`, true); }
-  } else N(`미션 포즈 아님`, false);
-  if (stage.active) { s += 20; N(`배경 ${place.hlName}`, true); } else N('배경 평범', false);
-  const { bombs, block } = crowd();
-  if (block) { s -= 40; N('행인이 가림', false); }
-  else if (bombs) { s -= 15 * bombs; N(`행인 ${bombs}명 찍힘`, false); }
-  else { s += 10; N('행인 없음', true); }
+  const c = composition(), notes = []; let s = 0;
+  // 항목별 점수: 결과 화면에 "구도 30/30" 처럼 보여 어디서 놓쳤는지 알 수 있게
+  const N = (t, pts, max, ok = pts >= max) => { notes.push({ t, ok, pts, max }); s += pts; };
+  if (c.grade === 'MISS') return { score: 0, notes: [{ t: '여친이 프레임 밖', ok: false, pts: 0, max: 100 }], react: '어디 찍어?' };
+  N(c.third ? '구도 최고 (삼분할)' : c.grade === 'CUT' ? '구도 · 몸이 잘림' : c.grade === 'GOOD' ? '구도 좋음 (가운데)' : '구도 보통', c.s, PTS.comp, c.third);
+  const pose = shownPose(), hit = pose === mission, P = PZ(pose) || {};
+  if (hit && P.air) {
+    const peak = 1 - Math.min(1, Math.abs(director.t / director.cur.dur - 0.5) * 2.5);
+    N(`포즈 ${P.name}${peak > 0.8 ? ' (최고점)' : ''}`, Math.round(PTS.pose * (0.5 + 0.5 * peak)), PTS.pose);
+  } else N(hit ? `포즈 ${P.name}` : `미션 포즈 아님 (${PZ(mission)?.name})`, hit ? PTS.pose : 0, PTS.pose);
+  N(stage.active ? `배경 ${place.hlName}` : '배경 평범 (반짝일 때 찍기)', stage.active ? PTS.bg : 0, PTS.bg);
+  const cr = crowd();
+  N(cr.block ? '행인이 가림' : cr.onGirl ? `행인이 여친과 겹침` : cr.edge ? `행인 ${cr.edge}명 걸침` : '행인 없음', cr.pts, CROWD_MAX);
+  if (!gEyes()) N('눈 감음', -25, 0);
   s = Math.max(0, Math.min(100, s));
   // 반응: 점수가 낮으면 가장 큰 실수를 콕 집어 말한다
-  const r = s >= 85 ? pickL(['와 인생샷이다!!', '이거 프사 할래!', '역시 자기야!']) : s >= 60 ? pickL(['오 괜찮은데?', '나쁘지 않네~'])
-    : !gEyes() ? '나 방금 눈 감았잖아!' : block ? '아 저 사람 뭐야!' : director.pose !== mission ? '포즈 다 하고 찍어야지~'
-    : s >= 30 ? pickL(['음… 다시', '한 번만 더!']) : pickL(['이게 뭐야!', '완전 별로야…']);
+  const r = s >= 95 ? pickL(['완벽해!! 인생샷!', '이건 액자감이다!']) : s >= 80 ? pickL(['와 인생샷이다!!', '이거 프사 할래!', '역시 자기야!'])
+    : !gEyes() ? '나 방금 눈 감았잖아!' : cr.block ? '아 저 사람 뭐야!' : !hit ? `${PZ(mission)?.name} 할 때 찍어야지~`
+    : !stage.active ? pickL(['반짝일 때 찍어 줘~', '배경 반짝일 때!']) : c.grade === 'CUT' ? '나 잘렸잖아!' : cr.onGirl ? '사람 지나가고 찍지~'
+    : s >= 60 ? pickL(['오 괜찮은데?', '나쁘지 않네~']) : pickL(['음… 다시', '한 번만 더!']);
   return { score: s, notes, react: r };
 }
 
@@ -552,12 +555,12 @@ function drawUi() {
   // 여친 얼굴 초점 브래킷: 지금 찍으면 좋으면 초록
   if (girl) {
     const hp = gHead(), s = 26 * (frame.h / 600);
-    const good = director.pose === mission && gEyes() && !live.block;
+    const good = posed() && gEyes() && !live.block;
     ctx.strokeStyle = good ? '#5dff6a' : '#ffffffaa'; ctx.lineWidth = 2;
     corner(hp.x - s, hp.y - s, 1, 1, 9); corner(hp.x + s, hp.y - s, -1, 1, 9); corner(hp.x - s, hp.y + s, 1, -1, 9); corner(hp.x + s, hp.y + s, -1, -1, 9);
     // 머리 위 미션 배지 (지금 포즈는 인물 자체로 보인다) + 반응 말풍선은 그 위
     const G = gRect(), by = Math.max(y + 44, G.y - 30);   // 머리 장식(토끼 귀·뿔) 위로
-    missionBadge(hp.x, by, director.pose === mission && (!use2d() || spr.u >= 1));   // 2D: 뒤집기가 끝나야 켜진다
+    missionBadge(hp.x, by, posed(), posed() && director.cur ? 1 - director.t / director.cur.dur : 0);   // 뒤집기가 끝나야 켜지고, 둘레 링이 남은 시간
     if (reactT > 0) bubble(react, hp.x, Math.max(y + 42, by - 30), '#fff');
   }
   for (const w of walkers) if (w.lineT > 0) { const R = rectOf(w.model, w.bones, 0.05); bubble(w.line, R.x + R.w / 2, Math.max(y + 42, R.y - 6), '#dfe6ff'); }
@@ -591,13 +594,16 @@ function hud() {
   if (hudCache.film !== film) { hudCache.film = film; $('film').innerHTML = Array.from({ length: FILM }, (_, i) => `<span class="${i < FILM - film ? 'used' : ''}"></span>`).join(''); }
   const c = composition();
   const cr = crowd(); live = { ...live, ...cr };
-  const lv = cr.block ? ['가림!', 'bad'] : cr.bombs >= 2 ? ['많음', 'bad'] : cr.bombs === 1 ? ['1명', 'mid'] : ['없음', 'good'];
+  const lv = cr.block ? ['가림!', 'bad'] : cr.onGirl ? ['겹침', 'bad'] : cr.edge ? [`${cr.edge}명`, 'mid'] : ['없음', 'good'];
   osd = { comp: [c.label, c.cls], crowd: lv };
+  // 미션 포즈 완성 순간: 띵 + 아래 미션 줄도 금색으로
+  const on = state === 'play' && mode === 'normal' && posed();
+  if (on !== hudCache.posed) { hudCache.posed = on; $('mLine').classList.toggle('on', on); if (on) sfx.play('tick', { vol: 0.7, rate: 1.5 }); }
 }
 let osd = { comp: ['-', ''], crowd: ['-', ''] };
 const OSD_COL = { good: '#7dff8a', mid: '#ffd34a', bad: '#ff6a6a' };
 // 머리 위 미션 배지: 포즈가 맞으면 금색으로 켜지고 통통 뛴다
-function missionBadge(cx, cy, on) {
+function missionBadge(cx, cy, on, left = 0) {
   const P = PZ(mission); if (!P) return;
   const r = 19 * Math.min(1.2, frame.h / 560), pulse = on ? 1 + 0.08 * Math.sin(performance.now() / 80) : 1;
   ctx.save(); ctx.translate(cx, cy); ctx.scale(pulse, pulse);
@@ -606,7 +612,10 @@ function missionBadge(cx, cy, on) {
   ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0;
   ctx.beginPath(); ctx.moveTo(-6, r - 1); ctx.lineTo(0, r + 7); ctx.lineTo(6, r - 1); ctx.fill();
   ctx.globalAlpha = on ? 1 : 0.6; ctx.font = `${Math.round(r * 1.15)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(P.icon, 0, 1); ctx.restore();
+  ctx.fillText(P.icon, 0, 1);
+  // 남은 시간 링: 포즈가 곧 풀린다는 걸 보여 준다 (12시부터 시계 방향으로 줄어듦)
+  if (on && left > 0) { ctx.globalAlpha = 1; ctx.strokeStyle = left < 0.3 ? '#ff6a6a' : '#fff'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(0, 0, r + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke(); }
+  ctx.restore();
 }
 
 // ---------- 흐름 ----------
@@ -661,7 +670,7 @@ let vIdx = 0;
 function openViewer(i) {
   vIdx = (i + shots.length) % shots.length; const s = shots[vIdx];
   $('vImg').src = s.img; $('vScore').textContent = `${vIdx + 1}번째 사진 · ${s.score}점`;
-  $('vTags').innerHTML = s.notes.map(n => `<span class="${n.ok ? 'good' : 'bad'}">${n.ok ? '좋음' : '아쉬움'} · ${n.t}</span>`).join('');
+  $('vTags').innerHTML = s.notes.map(n => `<span class="${n.ok ? 'good' : 'bad'}">${n.t} <b>${n.max ? `${n.pts}/${n.max}` : n.pts}</b></span>`).join('');
   $('vPrev').hidden = $('vNext').hidden = shots.length < 2;
   $('viewer').classList.remove('hidden'); sfx.play('click');
 }
@@ -1000,7 +1009,7 @@ function loop() {
     sfx.play('shutter');
     $('strip').insertAdjacentHTML('afterbegin', `<img src="${img}" title="${r.score}점">`);
     while ($('strip').children.length > 3) $('strip').lastChild.remove();
-    $('hint').textContent = `${r.score}점 · ${r.notes.map(n => n.t).join(' · ')}`;
+    $('hint').textContent = `${r.score}점 · ${r.notes.filter(n => !n.ok).map(n => n.t).join(' · ') || '완벽!'}`;
     if (r.score >= 60) newMission();
   }
   flash = Math.max(0, flash - dt * 4);
