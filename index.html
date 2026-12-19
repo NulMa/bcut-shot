@@ -141,6 +141,25 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
 #title .logo{font-size:38px;white-space:nowrap}
 #title .logo em{font-style:normal;color:#ffe07a;text-shadow:3px 3px 0 #6a4a12,0 0 18px #ffd34a88}
 #title .logo small{margin-top:14px;font-size:19px;color:#fff;text-shadow:2px 2px 0 #3a2a52}
+/* 타이틀 로고: 팀원 뜨개 로고를 레이어로 쪼개 순서대로 등장 (logo_meta.js) */
+#logoArt{position:relative;width:min(86vw,400px);aspect-ratio:919/610;margin:0 auto}
+#logoArt img{position:absolute;display:block;pointer-events:none;will-change:transform;animation-fill-mode:both}
+#titleLogo small{opacity:0;animation:lgFade .5s 2.1s both}
+#lgFlash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:5;animation:lgFlash .45s 1.55s both}
+@keyframes lgFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes lgFlash{0%{opacity:0}15%{opacity:.85}100%{opacity:0}}
+@keyframes lgCorner{0%{transform:translate(var(--fx),var(--fy)) scale(1.5);opacity:0}60%{transform:translate(calc(var(--fx) * -.06),calc(var(--fy) * -.06)) scale(.96);opacity:1}100%{transform:none;opacity:1}}
+@keyframes lgDrop{0%{transform:translateY(-120%) rotate(-5deg);opacity:0}50%{transform:translateY(5%) scale(1.07,.88);opacity:1}72%{transform:translateY(-4%) scale(.98,1.03)}100%{transform:none;opacity:1}}
+@keyframes lgSlip{0%{transform:translateY(-120%) rotate(-5deg);opacity:0}30%{transform:translateY(4%) scale(1.06,.9);opacity:1}40%{transform:none}52%{transform:translate(-5%,9%) rotate(-17deg)}64%{transform:translate(2%,-3%) rotate(7deg)}76%{transform:rotate(-4deg)}88%{transform:rotate(2deg)}100%{transform:none;opacity:1}}
+@keyframes lgPop{0%{transform:scale(2.3) rotate(-24deg);opacity:0}45%{transform:scale(.88) rotate(4deg);opacity:1}65%{transform:scale(1.08) rotate(-7deg)}82%{transform:scale(.97) rotate(2deg)}100%{transform:none;opacity:1}}
+@keyframes lgStamp{0%{transform:scale(1.9);opacity:0}55%{transform:scale(.92);opacity:1}78%{transform:scale(1.04)}100%{transform:none;opacity:1}}
+@keyframes lgShake{0%{transform:scale(.4);opacity:0}100%{transform:none;opacity:1}}
+@keyframes lgJit{0%,100%{transform:translate(0,0)}25%{transform:translate(1.5%,-1.5%)}50%{transform:translate(-1%,1%)}75%{transform:translate(1%,1.5%)}}
+@keyframes lgTwIn{0%{transform:scale(0) rotate(-120deg);opacity:0}70%{transform:scale(1.25) rotate(10deg);opacity:1}100%{transform:none;opacity:1}}
+@keyframes lgTw{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(.78) rotate(25deg)}}
+@keyframes lgBlink{0%,55%{opacity:1}56%,100%{opacity:.15}}
+@keyframes lgBob{0%,100%{transform:none}50%{transform:translateY(-2.2%) rotate(var(--r,0deg))}}
+@media (prefers-reduced-motion:reduce){#logoArt img,#titleLogo small,#lgFlash{animation:none!important;opacity:1}#lgFlash{opacity:0}}
 #title .hook{font-size:15px;color:#ffd0e4;margin:0}
 /* 결과: 찍은 사진 줄 + 크게 보기 */
 #galTip{font-size:11px;opacity:.65;margin-top:-8px}
@@ -225,7 +244,8 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
 </div>
 
 <div id="title" class="overlay">
-  <div class="logo">삐끗하면 <em>B컷</em><small>여자친구 인생샷을 찍어주자!</small></div>
+  <div class="logo" id="titleLogo"><div id="logoArt" role="img" aria-label="삐끗하면 B컷"></div><small>여자친구 인생샷을 찍어주자!</small></div>
+  <div id="lgFlash"></div>
   <div id="friend" hidden></div>
   <p class="hook">카메라는 고정! 타이밍이 전부!</p>
   <button class="big" id="startBtn" disabled>시작하기</button>

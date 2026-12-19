@@ -11,6 +11,7 @@ import { TABS, EXTRAS, SKINS, SHAPES, FOCUS, Wardrobe, catalog, thumbUrl, defaul
 import * as PRO from './pro.js';
 import { Look } from './look.js';
 import { G2D } from './girl2d_meta.js';
+import { LOGO } from './logo_meta.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const params = new URLSearchParams(location.search);
@@ -1016,7 +1017,7 @@ function loop() {
     hud();
     if ((idleT += dt) > 7) { idleT = 2.5; say(pickL(IDLE_LINES), 1.8); }
   }
-  if (spr) { const on = use2d() && state !== 'ready' && state !== 'loading'; spr.root.visible = on; girl.root.visible = !on; }
+  if (spr) { const on = use2d(); spr.root.visible = on; girl.root.visible = !on; }   // 타이틀부터 2D (전문가 모드만 3D)
   if (state === 'dress') { if (use2d()) spr.update(dt, 0); girl.update(dt); dressCam(1 - Math.exp(-6 * dt)); camera.updateProjectionMatrix(); }
   else if (director) director.update(dt, state === 'play' ? mission : null);
   updateWalkers(dt);
@@ -1079,3 +1080,30 @@ function makeThumbs() {
   setPlace(keep);
   girl.root.visible = true; spr.root.visible = false;
 }
+
+// ---------- 타이틀 로고 연출 ----------
+// 제목 그대로: 뷰파인더가 잡히고(모서리) → 삐·끗·하·면이 떨어지는데 "끗"이 삐끗 미끄러졌다 일어선다
+// → 찰칵(플래시+셔터음) → B 가 비뚤게 튀어나오고(B컷) 컷이 도장처럼 찍힌다 → 별·REC 점. 그 뒤엔 글자가 살랑살랑
+function buildLogo() {
+  const box = $('logoArt'); if (!box || box.childElementCount) return;
+  const P = (v, t) => `${(v / t * 100).toFixed(3)}%`;
+  const A = {   // [애니메이션, 시작(초), 길이(초), 반복 애니메이션]
+    corner_tl: ['lgCorner', 0.0, 0.45], corner_tr: ['lgCorner', 0.06, 0.45], corner_bl: ['lgCorner', 0.12, 0.45], corner_br: ['lgCorner', 0.18, 0.45],
+    g_bbi: ['lgDrop', 0.45, 0.55, 'lgBob 2.8s ease-in-out infinite'], g_kkeut: ['lgSlip', 0.6, 1.05, 'lgBob 2.6s ease-in-out infinite'],
+    g_ha: ['lgDrop', 0.75, 0.55, 'lgBob 3s ease-in-out infinite'], g_myeon: ['lgDrop', 0.9, 0.55, 'lgBob 2.7s ease-in-out infinite'],
+    g_B: ['lgPop', 1.6, 0.7, 'lgBob 2.4s ease-in-out infinite'], shake_B: ['lgShake', 1.95, 0.25, 'lgJit .32s steps(2) infinite'],
+    g_cut: ['lgStamp', 1.85, 0.45, 'lgBob 2.9s ease-in-out infinite'],
+    dot: ['lgTwIn', 0.35, 0.3, 'lgBlink 1.1s steps(1) infinite'], star_l: ['lgTwIn', 2.05, 0.5, 'lgTw 2.2s ease-in-out infinite'], star_r: ['lgTwIn', 2.2, 0.5, 'lgTw 2.6s ease-in-out infinite'],
+  };
+  const FROM = { corner_tl: [-60, -60], corner_tr: [60, -60], corner_bl: [-60, 60], corner_br: [60, 60] };
+  const ROT = { g_bbi: '-1.5deg', g_kkeut: '2deg', g_ha: '-1deg', g_myeon: '1.5deg', g_B: '-2.5deg', g_cut: '1deg' };
+  box.innerHTML = LOGO.layers.map(l => {
+    const [an, d, du, idle] = A[l.id] || ['lgFade', 0, 0.4], f = FROM[l.id];
+    const anim = `${an} ${du}s cubic-bezier(.3,.7,.4,1) ${d}s both${idle ? `, ${idle.replace(/ (ease-in-out|steps\(\d\)) infinite/, ` $1 ${(d + du).toFixed(2)}s infinite`)}` : ''}`;
+    const vars = (f ? `--fx:${f[0]}%;--fy:${f[1]}%;` : '') + (ROT[l.id] ? `--r:${ROT[l.id]};` : '');
+    return `<img src="assets/logo/${l.id}.webp" alt="" style="left:${P(l.x, LOGO.w)};top:${P(l.y, LOGO.h)};width:${P(l.w, LOGO.w)};height:${P(l.h, LOGO.h)};${vars}animation:${anim}">`;
+  }).join('');
+  // 찰칵: 플래시(CSS)와 같은 순간 셔터음 (소리가 아직 잠겨 있으면 조용히 넘어간다)
+  setTimeout(() => { if (!$('title').classList.contains('hidden')) sfx.play('shutter', { vol: 0.8 }); }, 1550);
+}
+buildLogo();   // 모델을 받는 동안에도 로고 연출이 바로 시작되게
