@@ -81,7 +81,7 @@ const LIGHT = {
 };
 export const TIME_NAME = { day: '☀️ 낮', sunset: '🌇 노을', night: '🌙 밤' };
 export const WEATHER_NAME = { clear: '맑음', cloudy: '☁️ 흐림', snow: '❄️ 눈', in: '🏠 실내' };
-const STILL_POSES = ['v', 'fheart', 'flower', 'bigheart', 'hip'];
+const STILL_POSES = ['v', 'fheart', 'flower', 'cheek', 'smile', 'think'];   // 2D 그림 포즈 (main.js SPR_P)
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 export function makeScenario(places) {

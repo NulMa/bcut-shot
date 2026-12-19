@@ -249,8 +249,8 @@ function rectOf(root, bones, padM) {
 // 한쪽 다리를 든 그림이 많아 바뀔 때마다 반반 확률로 좌우 반전한다 (팀원 요청).
 const SPRITE_ON = params.get('sprite') !== '0';
 const PRESETS = [   // 산타걸은 이벤트 느낌으로 맨 끝 (팀원 기획)
-  { id: 'mustang', name: '무스탕' }, { id: 'coat', name: '롱코트' }, { id: 'mori', name: '모리걸' },
-  { id: 'reindeer', name: '루돌프 잠옷' }, { id: 'santa', name: '산타걸' },
+  { id: 'mustang', name: '무스탕' }, { id: 'coat', name: '롱코트' }, { id: 'mori', name: '모리룩' },
+  { id: 'reindeer', name: '루돌프' }, { id: 'santa', name: '산타걸' },
 ];
 // 2D 포즈: think 는 미션이 아닌 쉬는 포즈. 나머지 5개가 미션
 const SPR_P = {
@@ -304,7 +304,7 @@ class Sprite2D {
     this.next = k; this.nextMir = mir; this.u = 0; return true;
   }
   get meta() { return G2D.img[this.key] || { bb: [0, 0, 1, 1], head: [0.5, 0.12] }; }
-  update(dt, x) {
+  update(dt, x, lift = 0) {
     this.root.position.x = x;
     if (this.u < 1) {
       const u0 = this.u; this.u = Math.min(1, this.u + dt / FLIP);
@@ -315,7 +315,7 @@ class Sprite2D {
     this.sqT = u < 1 ? 0.14 : Math.max(0, (this.sqT ?? 0) - dt);
     const sq = u >= 1 && this.sqT > 0 ? Math.sin(Math.PI * (1 - this.sqT / 0.14)) * 0.07 : 0;
     this.mesh.scale.set(Math.max(0.04, Math.abs(Math.cos(Math.PI * u))) * (1 + sq * 0.6) * this.mir, 1 - sq, 1);
-    this.mesh.position.y = 0.16 * hop + land;
+    this.mesh.position.y = 0.16 * hop + land + lift;
     this.shadow.scale.set(this.mesh.scale.x, this.shLen * (1 + hop * 0.15), 1); this.shMat.opacity = 0.55 - 0.25 * hop;
   }
   // 판정용 사각형: 그림의 실제 불투명 경계(반전·뒤집기 폭 반영)
@@ -333,7 +333,7 @@ class Sprite2D {
   headPoint() { const v = this.headWorld().project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }
 }
 let spr = null;
-const use2d = () => SPRITE_ON && spr && mode === 'normal';   // 일반 모드는 꾸미기 화면까지 2D, 전문가 모드는 3D
+const use2d = () => SPRITE_ON && spr;   // 모든 모드가 2D 그림 (3D 모델은 보이지 않는 위치 기준점으로만 남음. ?sprite=0 이면 예전 3D)
 const gRect = () => use2d() ? spr.screenRect() : girl.screenRect();
 const gHead = () => use2d() ? spr.headPoint() : girl.headPoint();
 const PZ = id => (use2d() ? SPR_P[id] : POSES[id]);
@@ -345,6 +345,10 @@ const gEyes = () => use2d() || girl.eyes;   // 그림은 눈을 감지 않는다
 class Director {
   constructor(girl) { this.g = girl; this.queue = []; this.pose = 'stand'; this.t = 0; }
   next(missionId) {
+    if (use2d() && this.force) {   // 전문가 모드: 상황이 정한 포즈를 유지. 점프 상황은 손 흔드는 그림을 통통 띄운다
+      this.queue = this.force === 'jump' ? [{ pose: 'smile', dur: 0.45 }, { pose: 'smile', dur: 0.85, jump: 0.55 }] : [{ pose: this.force, dur: 4 }];
+      return;
+    }
     if (use2d()) {   // 2D: 그림 포즈를 돌린다. 가끔 고민하며 옆으로 자리를 옮기고, 미션 포즈는 자주 나온다
       const others = SPR_MISSIONS.filter(k => k !== this.pose);
       const id = missionId && missionId !== this.pose && Math.random() < 0.4 ? missionId : others[Math.floor(Math.random() * others.length)];
@@ -375,7 +379,7 @@ class Director {
     this.t += dt;
     if (this.cur.jump) { const u = this.t / this.cur.dur; this.g.lift = Math.max(0, 4 * this.cur.jump * u * (1 - u)); } else this.g.lift = 0;
     this.g.update(dt, this.cur.jump ? 22 : 12);
-    if (spr) spr.update(dt, this.g.x);
+    if (spr) spr.update(dt, this.g.x, use2d() ? this.g.lift : 0);
   }
 }
 
@@ -467,7 +471,7 @@ const PTS = { comp: 30, pose: 30, bg: 25 };   // + 행인 15 = 100
 function judge() {
   const c = composition(), notes = []; let s = 0;
   // 항목별 점수: 결과 화면에 "구도 30/30" 처럼 보여 어디서 놓쳤는지 알 수 있게
-  const N = (t, pts, max, ok = pts >= max) => { notes.push({ t, ok, pts, max }); s += pts; };
+  const N = (t, pts, max, ok = pts >= max) => { notes.push({ t, ok, pts, max, k: t.slice(0, 2).replace('미션', '포즈') }); s += pts; };
   if (c.grade === 'MISS') return { score: 0, notes: [{ t: '여친이 프레임 밖', ok: false, pts: 0, max: 100 }], react: '어디 찍어?' };
   N(c.third ? '구도 최고 (삼분할)' : c.grade === 'CUT' ? '구도 · 몸이 잘림' : c.grade === 'GOOD' ? '구도 좋음 (가운데)' : '구도 보통', c.s, PTS.comp, c.third);
   const pose = shownPose(), hit = pose === mission, P = PZ(pose) || {};
@@ -478,11 +482,11 @@ function judge() {
   N(stage.active ? `배경 ${place.hlName}` : '배경 평범 (반짝일 때 찍기)', stage.active ? PTS.bg : 0, PTS.bg);
   const cr = crowd();
   N(cr.block ? '행인이 가림' : cr.onGirl ? `행인이 여친과 겹침` : cr.edge ? `행인 ${cr.edge}명 걸침` : '행인 없음', cr.pts, CROWD_MAX);
-  if (!gEyes()) N('눈 감음', -25, 0);
+  if (!gEyes()) { N('눈 감음', -25, 0); notes[notes.length - 1].k = '눈 감음'; notes[notes.length - 1].max = 0; }
   s = Math.max(0, Math.min(100, s));
   // 반응: 점수가 낮으면 가장 큰 실수를 콕 집어 말한다
-  const r = s >= 95 ? pickL(['완벽해!! 인생샷!', '이건 액자감이다!']) : s >= 80 ? pickL(['와 인생샷이다!!', '이거 프사 할래!', '역시 자기야!'])
-    : !gEyes() ? '나 방금 눈 감았잖아!' : cr.block ? '아 저 사람 뭐야!' : !hit ? `${PZ(mission)?.name} 할 때 찍어야지~`
+  const r = s >= 95 ? pickL(['완벽해!! 인생샷!', '이건 액자감이다!']) : s >= 80 ? pickL(['와 인생샷이다!!', '이거 프사 할래!', '이거 인별 올려야겠다!'])
+    : !gEyes() ? '나 방금 눈 감았잖아!' : cr.block ? '아 저 사람 뭐야!' : !hit ? '포즈 조금 아쉽다..'
     : !stage.active ? pickL(['반짝일 때 찍어 줘~', '배경 반짝일 때!']) : c.grade === 'CUT' ? '나 잘렸잖아!' : cr.onGirl ? '사람 지나가고 찍지~'
     : s >= 60 ? pickL(['오 괜찮은데?', '나쁘지 않네~']) : pickL(['음… 다시', '한 번만 더!']);
   return { score: s, notes, react: r };
@@ -490,9 +494,9 @@ function judge() {
 
 const pickL = a => a[Math.floor(Math.random() * a.length)];
 // 여자친구 재촉 대사 (한동안 셔터를 안 누를 때)
-const IDLE_LINES = ['자기야 뭐해?', '나 팔 아파~', '다리 아파…', '빨리 찍어!', '아직이야?', '웃는 거 힘들어…'];
+const IDLE_LINES = ['지금 별로야?', '나 팔 아파~', '다리 아파…', '빨리 찍어!', '아직이야?', '웃는 거 힘들어…'];
 // 행인 한마디 (여자친구 앞을 지나갈 때)
-const WALKER_LINES = ['지나갈게요~', '죄송 ㅎㅎ', '잠깐만요~', '어 사진 찍어요?', '실례합니다~', '앗 미안해요!'];
+const WALKER_LINES = ['지나갈게요~', '죄송 ㅎㅎ', '잠깐만요~', '어 사진 찍어요?', '실례합니다~', '앗 미안해요!', 'Excuse me~'];
 let idleT = 0;
 function say(text, sec = 1.6) { react = text; reactT = sec; }
 
@@ -549,9 +553,9 @@ function drawUi() {
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.strokeRect(ox, cy - bh / 2, bw, bh); ctx.fillRect(ox + bw, cy - bh / 4, 2.5 * k, bh / 2);
     ctx.fillRect(ox + 2, cy - bh / 2 + 2, (bw - 4) * (1 - t / TIME), bh - 4); }
   // 아래 양쪽: FOCAL · 장소 (참고 정보라 작게)
-  { ctx.font = fs(12); const cy = bot - ch / 2, lab = place.short || place.name, a = ctx.measureText('FOCAL 35mm').width, b = ctx.measureText(lab).width, pad = 8 * k;
+  { ctx.font = fs(12); const cy = bot - ch / 2, lab = place.short || place.name, a = ctx.measureText('FOCAL 1225mm').width, b = ctx.measureText(lab).width, pad = 8 * k;
     chip(lx, bot - ch, a + pad * 2, ch); chip(rx - b - pad * 2, bot - ch, b + pad * 2, ch);
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText('FOCAL 35mm', lx + pad, cy + 1); ctx.textAlign = 'right'; ctx.fillText(lab, rx - pad, cy + 1); }
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText('FOCAL 1225mm', lx + pad, cy + 1); ctx.textAlign = 'right'; ctx.fillText(lab, rx - pad, cy + 1); }
   ctx.textBaseline = 'alphabetic';
   // 여친 얼굴 초점 브래킷: 지금 찍으면 좋으면 초록
   if (girl) {
@@ -743,8 +747,8 @@ function showPick() {
   $('places').innerHTML = '';
   PLACES.forEach((p, i) => {
     const b = document.createElement('button'); b.className = 'place' + (i === placeIdx ? ' sel' : '');
-    b.innerHTML = `<img src="${built[p.id].thumb}"><span class="nm">${p.name}</span><span class="lv">${p.lv}</span><span class="tip">${p.tip}</span>`;
-    b.onclick = () => { sfx.play('select'); placeIdx = i; [...$('places').children].forEach((c, j) => c.classList.toggle('sel', j === i)); };
+    b.innerHTML = `<img src="${built[p.id].thumb}"><span class="nm">${(p.lines || [p.name]).join('<br>')}</span><span class="lv">${p.lv}</span><span class="tip">${p.tip}</span>`;
+    b.onclick = () => { sfx.play('select'); placeIdx = i; [...$('places').children].forEach((c, j) => c.classList.toggle('sel', j === i)); popSay($('pickSay')); };
     $('places').appendChild(b);
   });
   for (const id of ['title', 'end']) $(id).classList.add('hidden');
@@ -763,7 +767,7 @@ async function showDress() {
   $('dDone').textContent = mode === 'pro' ? '촬영 시작 →' : '장소 고르기 →';
   $('dress').classList.remove('hidden');
   const pre = use2d(); $('dress').classList.toggle('preset', pre);
-  $('dTitle').textContent = pre ? '옷 고르기' : '여친 꾸미기'; $('dHelp').textContent = pre ? '옷을 누르면 갈아입어요' : '화면을 끌어서 돌려 보기';
+  $('dTitle').textContent = pre ? '옷 고르기' : '여친 꾸미기'; $('dHelp').textContent = pre ? '나 오늘 뭐 입을까?' : '화면을 끌어서 돌려 보기'; $('dSay').hidden = !pre;
   if (pre) { girl.xT = girl.x = 0; spr.show(preset, 'v', true, 1); renderPresets(); } else { $('dGrid').classList.remove('presetGrid'); renderTabs(); await renderGrid(); }
   layout();
 }
@@ -822,7 +826,7 @@ function renderColors() {
 $('dTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sfx.play('click'); dTab = b.dataset.t; if (dTab !== 'pose' && dPose !== 'stand') { dPose = 'stand'; girl.setPose(POSES.stand.bones); girl.yawT = 0; } renderTabs(); renderGrid(); });
 $('dGrid').addEventListener('click', async e => {
   const pr = e.target.closest('[data-preset]');
-  if (pr) { if (pr.dataset.preset === preset) return; sfx.play('select'); preset = pr.dataset.preset; localStorage.setItem(PRESET_KEY, preset); spr.all.then(() => spr.show(preset, 'v', false, 1)); renderPresets(); return; }
+  if (pr) { if (pr.dataset.preset === preset) return; sfx.play('select'); preset = pr.dataset.preset; localStorage.setItem(PRESET_KEY, preset); spr.all.then(() => spr.show(preset, 'v', false, 1)); renderPresets(); popSay($('dSay')); return; }
   if (e.target.dataset.skin) {   // 피부색 = 몸의 가장 넓은 색(0번)
     sfx.play('select'); girl.ward.recolor('body', '0', e.target.dataset.skin); saveOutfit(); renderColors(); return;
   }
@@ -1034,7 +1038,7 @@ function loop() {
     sfx.play('shutter');
     $('strip').insertAdjacentHTML('afterbegin', `<img src="${img}" title="${r.score}점">`);
     while ($('strip').children.length > 3) $('strip').lastChild.remove();
-    $('hint').textContent = `${r.score}점 · ${r.notes.filter(n => !n.ok).map(n => n.t).join(' · ') || '완벽!'}`;
+    $('hint').textContent = `${r.score}점 · ${r.notes.filter(n => !n.ok).map(n => `${n.k} −${n.max - n.pts}`).join(' · ') || '완벽!'}`;
     if (r.score >= 60) newMission();
   }
   flash = Math.max(0, flash - dt * 4);
@@ -1053,8 +1057,10 @@ function loop() {
   girl = new Girl(gfG); scene.add(girl.root);
   spr = new Sprite2D(); scene.add(spr.root); await spr.ready; spr.show(preset, 'think', true);
   director = new Director(girl);
-  try { await girl.ward.apply(JSON.parse(localStorage.getItem(OUTFIT_KEY)) || await defaultOutfit()); }
-  catch { await girl.ward.apply(await defaultOutfit()); }
+  if (!SPRITE_ON) {   // 3D 옷 조각은 ?sprite=0 (예전 3D) 일 때만 받는다
+    try { await girl.ward.apply(JSON.parse(localStorage.getItem(OUTFIT_KEY)) || await defaultOutfit()); }
+    catch { await girl.ward.apply(await defaultOutfit()); }
+  }
   makeThumbs();
   setPlace(placeIdx);   // 공유 링크로 들어오면 친구가 찍은 장소부터
   if (params.has("debug")) window.__dbg = { scene, camera, built, THREE, girl, spr: () => spr, look, renderer, PRO, pro: () => ({ sc, ps }), comp: () => ({ F: F(), G: gRect(), c: composition() }), proHud: () => proHud() };
@@ -1083,20 +1089,21 @@ function makeThumbs() {
 
 // ---------- 타이틀 로고 연출 ----------
 // 제목 그대로: 뷰파인더가 잡히고(모서리) → 삐·끗·하·면이 떨어지는데 "끗"이 삐끗 미끄러졌다 일어선다
-// → 찰칵(플래시+셔터음) → B 가 비뚤게 튀어나오고(B컷) 컷이 도장처럼 찍힌다 → 별·REC 점. 그 뒤엔 글자가 살랑살랑
+// → 찰칵(플래시+셔터음) → B·컷이 흔들린 채 비뚤게 튀어나온다(B컷) → 눈송이. REC 점은 계속 깜빡. 그 뒤엔 글자가 살랑살랑
 function buildLogo() {
   const box = $('logoArt'); if (!box || box.childElementCount) return;
   const P = (v, t) => `${(v / t * 100).toFixed(3)}%`;
   const A = {   // [애니메이션, 시작(초), 길이(초), 반복 애니메이션]
     corner_tl: ['lgCorner', 0.0, 0.45], corner_tr: ['lgCorner', 0.06, 0.45], corner_bl: ['lgCorner', 0.12, 0.45], corner_br: ['lgCorner', 0.18, 0.45],
-    g_bbi: ['lgDrop', 0.45, 0.55, 'lgBob 2.8s ease-in-out infinite'], g_kkeut: ['lgSlip', 0.6, 1.05, 'lgBob 2.6s ease-in-out infinite'],
-    g_ha: ['lgDrop', 0.75, 0.55, 'lgBob 3s ease-in-out infinite'], g_myeon: ['lgDrop', 0.9, 0.55, 'lgBob 2.7s ease-in-out infinite'],
-    g_B: ['lgPop', 1.6, 0.7, 'lgBob 2.4s ease-in-out infinite'], shake_B: ['lgShake', 1.95, 0.25, 'lgJit .32s steps(2) infinite'],
-    g_cut: ['lgStamp', 1.85, 0.45, 'lgBob 2.9s ease-in-out infinite'],
-    dot: ['lgTwIn', 0.35, 0.3, 'lgBlink 1.1s steps(1) infinite'], star_l: ['lgTwIn', 2.05, 0.5, 'lgTw 2.2s ease-in-out infinite'], star_r: ['lgTwIn', 2.2, 0.5, 'lgTw 2.6s ease-in-out infinite'],
+    dot: ['lgTwIn', 0.35, 0.3, 'lgBlink 1.1s steps(1) infinite'], rec_txt: ['lgFade', 0.4, 0.3],
+    g_bbi: ['lgDrop', 0.5, 0.55, 'lgBob 2.8s ease-in-out infinite'], g_kkeut: ['lgSlip', 0.65, 1.05, 'lgBob 2.6s ease-in-out infinite'],
+    g_ha: ['lgDrop', 0.8, 0.55, 'lgBob 3s ease-in-out infinite'], g_myeon: ['lgDrop', 0.95, 0.55, 'lgBob 2.7s ease-in-out infinite'],
+    g_B: ['lgPop', 1.6, 0.7, 'lgBob 2.4s ease-in-out infinite'], g_cut: ['lgPop', 1.75, 0.7, 'lgBob 2.9s ease-in-out infinite'],
+    snow_1: ['lgTwIn', 2.0, 0.5, 'lgTw 2.6s ease-in-out infinite'], snow_2: ['lgTwIn', 2.1, 0.5, 'lgTw 3s ease-in-out infinite'],
+    snow_3: ['lgTwIn', 2.2, 0.5, 'lgTw 2.3s ease-in-out infinite'], snow_4: ['lgTwIn', 2.3, 0.5, 'lgTw 2.8s ease-in-out infinite'],
   };
   const FROM = { corner_tl: [-60, -60], corner_tr: [60, -60], corner_bl: [-60, 60], corner_br: [60, 60] };
-  const ROT = { g_bbi: '-1.5deg', g_kkeut: '2deg', g_ha: '-1deg', g_myeon: '1.5deg', g_B: '-2.5deg', g_cut: '1deg' };
+  const ROT = { g_bbi: '-1.5deg', g_kkeut: '2deg', g_ha: '-1deg', g_myeon: '1.5deg', g_B: '-2.5deg', g_cut: '2deg' };
   box.innerHTML = LOGO.layers.map(l => {
     const [an, d, du, idle] = A[l.id] || ['lgFade', 0, 0.4], f = FROM[l.id];
     const anim = `${an} ${du}s cubic-bezier(.3,.7,.4,1) ${d}s both${idle ? `, ${idle.replace(/ (ease-in-out|steps\(\d\)) infinite/, ` $1 ${(d + du).toFixed(2)}s infinite`)}` : ''}`;
@@ -1107,3 +1114,5 @@ function buildLogo() {
   setTimeout(() => { if (!$('title').classList.contains('hidden')) sfx.play('shutter', { vol: 0.8 }); }, 1550);
 }
 buildLogo();   // 모델을 받는 동안에도 로고 연출이 바로 시작되게
+
+function popSay(el) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }

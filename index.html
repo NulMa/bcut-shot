@@ -37,7 +37,7 @@ canvas#c{position:fixed;left:0;top:0;z-index:1;pointer-events:none}
 #row2 #bgChip{margin-left:auto}
 /* 하단: 안내 문구 + 썸네일 | 셔터 | 줌 */
 #bottom{position:fixed;z-index:10;left:0;right:0;bottom:0;padding:4px 8px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000a 30%)}
-#hint{text-align:center;font-size:12px;opacity:.9;pointer-events:none;text-shadow:0 1px 2px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:6px}
+#hint{text-align:center;font-size:12px;opacity:.9;pointer-events:none;text-shadow:0 1px 2px #000;margin-bottom:6px;line-height:1.35;max-width:94%;margin-left:auto;margin-right:auto}
 #mLine{text-align:center;font-size:14px;margin:0 auto 4px;padding:4px 12px;border-radius:14px;background:#0009;width:max-content;max-width:100%;pointer-events:none}
 #mLine b{color:#ffd34a} #mLine #mIcon{font-size:16px;vertical-align:-2px}
 #mLine{transition:background .15s,color .15s,transform .15s} #mLine.on{background:#ffd34a;color:#2a1a00;transform:scale(1.08);box-shadow:0 0 14px #ffd34a99} #mLine.on b{color:#2a1a00}
@@ -76,7 +76,7 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
 .logo{font-family:'Galmuri14','Galmuri11';font-size:34px;line-height:1.2;color:#ff9ec4;text-shadow:3px 3px 0 #6a2a52,0 0 18px #ff6fae88}
 .logo small{display:block;font-size:22px;color:#ffe07a;text-shadow:2px 2px 0 #6a4a12}
 .big{font-size:20px;padding:12px 30px;border-radius:12px;background:linear-gradient(#ff8db8,#e0507f);border:3px solid #ffe07a;box-shadow:0 4px 0 #6a2a52}
-.places{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;max-width:560px}
+.places{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;max-width:560px}
 .place{background:#141a38;border:3px solid #3a4580;border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:4px;align-items:center;color:#fff}
 .place.sel{border-color:#ffe07a;box-shadow:0 0 14px #ffe07a88}
 .place img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;background:#222}
@@ -113,6 +113,7 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
 /* 의상 프리셋 (2D): 탭·색·랜덤·기본·확대 숨기고 카드 5장만 */
 #dress.preset #dTabs,#dress.preset #dColors,#dress.preset #dZoom,#dress.preset #dRand,#dress.preset #dReset,#dress.preset #dCount{display:none}
 #dress.preset #dPanel{height:auto}
+#dSay{position:absolute;left:0;right:0;top:-46px;margin:auto}
 #dGrid.presetGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:10px 8px 4px;overflow:visible}
 #dGrid .pr{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 2px 5px;border-radius:10px;background:#1b2246;border:2px solid #3a4580;color:#fff;font-size:10px;line-height:1.2}
 #dGrid .pr img{width:100%;aspect-ratio:3/5;object-fit:cover;object-position:50% 0;background:radial-gradient(#3a4580,#141a38 75%);border-radius:7px}
@@ -141,10 +142,29 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
 #title .logo{font-size:38px;white-space:nowrap}
 #title .logo em{font-style:normal;color:#ffe07a;text-shadow:3px 3px 0 #6a4a12,0 0 18px #ffd34a88}
 #title .logo small{margin-top:14px;font-size:19px;color:#fff;text-shadow:2px 2px 0 #3a2a52}
+/* 타이틀 화면 전체 뷰파인더 (팀원 시안): 모서리·REC·배터리·위쪽 눈금 */
+#titleVF{position:absolute;inset:max(54px,7dvh) 14px max(18px,3dvh);pointer-events:none}
+#titleVF .c{position:absolute;width:26px;height:26px;border:4px solid #ff9ec4;filter:drop-shadow(0 0 4px #ff6fae99)}
+#titleVF .tl{left:0;top:0;border-right:0;border-bottom:0;border-radius:8px 0 0 0} #titleVF .tr{right:0;top:0;border-left:0;border-bottom:0;border-radius:0 8px 0 0}
+#titleVF .bl{left:0;bottom:0;border-right:0;border-top:0;border-radius:0 0 0 8px} #titleVF .br{right:0;bottom:0;border-left:0;border-top:0;border-radius:0 0 8px 0}
+#titleVF .rec{position:absolute;left:12px;top:32px;font:13px Galmuri11,sans-serif;color:#ff4a4a;animation:lgBlink 1.1s steps(1) infinite}
+#titleVF .bat{position:absolute;right:12px;top:34px;width:22px;height:11px;border:2px solid #fff;border-radius:2px;box-shadow:inset 0 0 0 2px #0000,inset 14px 0 0 0 #fff}
+#titleVF .bat::after{content:'';position:absolute;right:-5px;top:2px;width:3px;height:5px;background:#fff}
+#titleVF .rule{position:absolute;left:40px;right:40px;top:12px;height:8px;border-top:1px solid #ffffff66;background:linear-gradient(#ffffff66,#ffffff66) 50% 0/1px 8px no-repeat}
+#startRow{display:flex;align-items:center;gap:10px}
+#startRow .arr{color:#ffd34a;font-size:18px;animation:arrNudge .9s ease-in-out infinite;text-shadow:0 2px 0 #6a4a12}
+#startRow .arr:last-child{animation-name:arrNudgeL}
+@keyframes arrNudge{0%,100%{transform:none}50%{transform:translateX(4px)}} @keyframes arrNudgeL{0%,100%{transform:none}50%{transform:translateX(-4px)}}
+#proBtn{font-size:15px;padding:9px 20px;border-radius:10px;background:#1b2246cc;border:2px solid #7d8cff;line-height:1.5;color:#fff}
+#proBtn span{font-size:11px;opacity:.8}
+/* 여자친구 말풍선 (장소·옷 고르기) */
+.say{margin:0;padding:6px 14px;border-radius:14px;background:#fff;color:#2a1a3a;font:14px Galmuri11,sans-serif;position:relative;width:max-content;max-width:90%;box-shadow:0 2px 0 #0005}
+.say::after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:#fff}
+@keyframes sayPop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.06);opacity:1}100%{transform:none}}
+.say.pop{animation:sayPop .28s ease-out}
 /* 타이틀 로고: 팀원 뜨개 로고를 레이어로 쪼개 순서대로 등장 (logo_meta.js) */
-#logoArt{position:relative;width:min(86vw,400px);aspect-ratio:919/610;margin:0 auto}
+#logoArt{position:relative;width:min(88vw,460px);aspect-ratio:1175/377;margin:0 auto}
 #logoArt img{position:absolute;display:block;pointer-events:none;will-change:transform;animation-fill-mode:both}
-#titleLogo small{opacity:0;animation:lgFade .5s 2.1s both}
 #lgFlash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:5;animation:lgFlash .45s 1.55s both}
 @keyframes lgFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes lgFlash{0%{opacity:0}15%{opacity:.85}100%{opacity:0}}
@@ -159,8 +179,8 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
 @keyframes lgTw{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(.78) rotate(25deg)}}
 @keyframes lgBlink{0%,55%{opacity:1}56%,100%{opacity:.15}}
 @keyframes lgBob{0%,100%{transform:none}50%{transform:translateY(-2.2%) rotate(var(--r,0deg))}}
-@media (prefers-reduced-motion:reduce){#logoArt img,#titleLogo small,#lgFlash{animation:none!important;opacity:1}#lgFlash{opacity:0}}
-#title .hook{font-size:15px;color:#ffd0e4;margin:0}
+@media (prefers-reduced-motion:reduce){#logoArt img,#lgFlash{animation:none!important;opacity:1}#lgFlash{opacity:0}}
+#title .hook{font-size:17px;color:#fff;margin:0;text-shadow:2px 2px 0 #3a2a52;opacity:0;animation:lgFade .5s 2.1s both}
 /* 결과: 찍은 사진 줄 + 크게 보기 */
 #galTip{font-size:11px;opacity:.65;margin-top:-8px}
 #gallery{display:flex!important;gap:6px;justify-content:center;flex-wrap:wrap}
@@ -244,17 +264,20 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
 </div>
 
 <div id="title" class="overlay">
-  <div class="logo" id="titleLogo"><div id="logoArt" role="img" aria-label="삐끗하면 B컷"></div><small>여자친구 인생샷을 찍어주자!</small></div>
+  <div id="titleVF" aria-hidden="true"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><b class="rec">● REC</b><b class="bat"></b><i class="rule"></i></div>
+  <div class="logo" id="titleLogo"><div id="logoArt" role="img" aria-label="삐끗하면 B컷"></div></div>
   <div id="lgFlash"></div>
   <div id="friend" hidden></div>
-  <p class="hook">카메라는 고정! 타이밍이 전부!</p>
-  <button class="big" id="startBtn" disabled>시작하기</button>
-  <button id="proBtn" disabled style="font-size:13px;padding:8px 14px;border-radius:10px;background:#1b2246;border:2px solid #7d8cff;line-height:1.6">카메라 프로 모드 배우기 (시험)<br><span style="font-size:10px;opacity:.75">ISO·셔터·색온도·초점·구도가 뭔지, 언제 어떻게 맞추는지</span></button>
+  <p class="hook">카메라는 고정! 타이밍만 맞추자!</p>
+  <div id="startRow"><span class="arr">▶</span><button class="big" id="startBtn" disabled>시작하기</button><span class="arr">◀</span></div>
+  <button id="proBtn" disabled>카메라 PRO 모드<br><span>사진을 좀 더 잘 찍고 싶다면?</span></button>
   <div id="loading" style="font-size:12px;opacity:.7"></div>
 </div>
 <div id="pick" class="overlay hidden">
   <div class="logo" style="font-size:26px">장소 선택</div>
+  <p class="say">우리 오늘 어디로 갈까?</p>
   <div class="places" id="places"></div>
+  <p class="say" id="pickSay">여기 어때?</p>
   <button class="big" id="goBtn">선택하기</button>
 </div>
 <div id="end" class="overlay hidden" style="overflow:auto;justify-content:flex-start;padding-top:50px">
@@ -272,6 +295,7 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
   <div id="dTop"><div class="logo" id="dTitle">여친 꾸미기</div><small id="dHelp">화면을 끌어서 돌려 보기</small></div>
   <button id="dZoom">부위 확대 켬</button>
   <div id="dPanel" class="panel">
+    <p class="say" id="dSay" hidden>이 옷 어때?</p>
     <div id="dTabs"></div>
     <div id="dColors"></div>
     <div id="dGrid"></div>

@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 
 export const PLACES = [
-  { id: 'market', name: '더 현다이 크리스마스 마켓', short: '현다이 마켓', lv: '★☆☆ 행인 적음', ref: '야외 마켓 · 회전목마 · 대형 트리', tip: '트리 전구가 반짝일 때를 노리자',
+  { id: 'market', name: '압구정 현다이 크리스마스', lines: ['압구정', '현다이', '크리스마스'], short: '압구정 현다이', lv: '★☆☆ 행인 적음', ref: '야외 마켓 · 회전목마 · 대형 트리', tip: '트리 전구가 반짝일 때!',
     spawn: [1.5, 3.2], speed: 1.0, hlName: '트리 조명 반짝', bg: 0x0d1430 },
-  { id: 'library', name: '코엑쑤 달마당 도서관', short: '달마당 도서관', lv: '★★☆ 행인 보통', ref: '거대한 책장 · 천장의 별', tip: '천장의 별이 켜질 때를 노리자',
+  { id: 'library', name: '코엑쑤 달마당 도서관', lines: ['코엑쑤', '달마당', '도서관'], short: '달마당 도서관', lv: '★★☆ 행인 보통', ref: '거대한 책장 · 천장의 별', tip: '천장의 별이 켜질 때!',
     spawn: [1.0, 2.3], speed: 1.15, hlName: '별이 반짝', bg: 0x222c4c },
-  { id: 'facade', name: '신셰계 미디어파사드', short: '신셰계 파사드', lv: '★★★ 행인 많음', ref: '건물 전광판 불꽃놀이', tip: '전광판 불꽃이 터질 때를 노리자',
+  { id: 'facade', name: '구세계 미디어 파사드', lines: ['구세계', '미디어', '파사드'], short: '구세계 파사드', lv: '★★★ 행인 많음', ref: '건물 전광판 불꽃놀이', tip: '전광판 불꽃이 터질 때!',
     spawn: [0.65, 1.6], speed: 1.35, hlName: '불꽃 팡!', bg: 0x070a1a },
 ];
 
@@ -388,7 +388,7 @@ export function buildPlace(id, put) {
       g.fillStyle = '#2a2420'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#ffcf8a'; g.fillRect(4, 10, 24, 50); g.fillRect(36, 10, 24, 50);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.set(PL / 4, 1);
       const m = new THREE.MeshBasicMaterial({ map: t }); m.color.setScalar(1.3); bld.add(ribbon(path, 0.3, 5.5, m, 0.06)); }
-    { const sg = sign('신셰계', 5, 1.1, '#1a1008', '#ffe0a0', 2); sg.position.set(-7, BH - 1.2, 0.1); bld.add(sg); }
+    { const sg = sign('구세계', 5, 1.1, '#1a1008', '#ffe0a0', 2); sg.position.set(-7, BH - 1.2, 0.1); bld.add(sg); }
     // 광장: 분수 + 전구 나무
     const basin = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.3, 0.7, 24), new THREE.MeshLambertMaterial({ color: 0x9a9a9a })); basin.position.set(-8, 0.35, -19); group.add(basin);
     const water = new THREE.Mesh(new THREE.CircleGeometry(3.7, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 0.6, 1.1) })); water.rotation.x = -Math.PI / 2; water.position.set(-8, 0.66, -19); group.add(water);
