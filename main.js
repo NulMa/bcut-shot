@@ -97,6 +97,7 @@ function freeRegion(W, H) {
   if (W > H && bot.left > W / 2) return { x: top.right + 8, y: 8, w: bot.left - top.right - 16, h: H - 16 };   // 가로: 좌·우 기둥 사이
   return { x: 6, y: top.bottom + 6, w: W - 12, h: bot.top - top.bottom - 10 };
 }
+const FRAME_M = 3.3;   // 일반 모드 사진 틀 세로가 인물 위치에서 담는 높이 (m)
 function layout() {
   innerWidth = phone.clientWidth; innerHeight = phone.clientHeight;
   const W = innerWidth, H = innerHeight;
@@ -118,9 +119,9 @@ function layout() {
     // 망원이던 예전(약 80mm)보다 배경이 작고 넓게 담겨 "어디서 찍었는지" 보인다
     const vf = 2 * Math.atan(18 / 35);
     camera.fov = 2 * Math.atan(Math.tan(vf / 2) * H / frame.h) / D2R;
-    const dist = 4.3 / 2 / Math.tan(vf / 2);   // 틀 세로 4.3 m → 인물은 틀의 약 45% (기획서 참고 사진 비율), 위쪽은 랜드마크
-    camera.position.set(0, 1.15, dist);   // 살짝 낮은 눈높이 → 건물·트리가 우뚝
-    camera.lookAt(0, 1.3, 0);
+    const dist = FRAME_M / 2 / Math.tan(vf / 2);   // 틀 세로 3.3 m → 인물(1.74 m)이 틀의 약 53% (12/20 팀 요청: 더 크게·가까이)
+    camera.position.set(0, 1.1, dist);   // 살짝 낮은 눈높이 → 건물·트리가 우뚝
+    camera.lookAt(0, 1.2, 0);
   }
   // 프레임이 화면 정중앙이 아니어도 인물이 프레임 가운데 오도록 투영을 민다
   camera.setViewOffset(W, H, W / 2 - frame.x, H / 2 - frame.y, W, H);
