@@ -97,6 +97,7 @@ function freeRegion(W, H) {
   if (W > H && bot.left > W / 2) return { x: top.right + 8, y: 8, w: bot.left - top.right - 16, h: H - 16 };   // 가로: 좌·우 기둥 사이
   return { x: 6, y: top.bottom + 6, w: W - 12, h: bot.top - top.bottom - 10 };
 }
+const TITLE_BGM = 'bgm_title';   // 타이틀·옷·장소 고르기 화면 곡 (플레이 중엔 장소 곡)
 const FRAME_M = 3.3;   // 일반 모드 사진 틀 세로가 인물 위치에서 담는 높이 (m)
 function layout() {
   innerWidth = phone.clientWidth; innerHeight = phone.clientHeight;
@@ -744,6 +745,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add
 function saveBest(v) { const k = `p3-best-${place.id}`, b = Math.max(v, +(localStorage.getItem(k) || 0)); localStorage.setItem(k, b); return b; }
 
 function showPick() {
+  sfx.bgm(TITLE_BGM);
   const st = state; state = 'thumbs'; layout(); makeThumbs(); state = st;
   $('places').innerHTML = '';
   PLACES.forEach((p, i) => {
@@ -763,6 +765,7 @@ const DTABS = [{ id: 'body', name: '몸', icon: '🧍' }, { id: 'pose', name: '�
 let dPose = 'stand';
 function saveOutfit() { localStorage.setItem(OUTFIT_KEY, JSON.stringify(girl.ward.snapshot())); }
 async function showDress() {
+  sfx.bgm(TITLE_BGM);
   for (const id of ['title', 'pick', 'end']) $(id).classList.add('hidden');
   state = 'dress'; girl.setPose(POSES.stand.bones); girl.xT = 0;
   $('dDone').textContent = mode === 'pro' ? '촬영 시작 →' : '장소 고르기 →';
@@ -966,8 +969,8 @@ $('proShutter').addEventListener('pointerdown', e => { e.preventDefault(); shoot
 $('proNext').onclick = () => { sfx.play('click'); if (proCur) proRound.push(proCur); $('proRes').classList.add('hidden'); if (nSit >= PRO_N) proFinish(); else nextScenario(); };
 $('proAgain').onclick = () => { if (proRetry <= 0) return; sfx.play('click'); proRetry--; proCur = null; $('proRes').classList.add('hidden'); state = 'play'; };
 $('proEndAgain').onclick = () => { sfx.play('click'); beginPro(); };
-$('proEndQuit').onclick = () => { sfx.play('click'); $('proEnd').classList.add('hidden'); restoreNormal(); state = 'ready'; $('title').classList.remove('hidden'); };
-$('proQuit').onclick = () => { sfx.play('click'); restoreNormal(); state = 'ready'; $('title').classList.remove('hidden'); };
+$('proEndQuit').onclick = () => { sfx.play('click'); $('proEnd').classList.add('hidden'); restoreNormal(); state = 'ready'; $('title').classList.remove('hidden'); sfx.bgm(TITLE_BGM); };
+$('proQuit').onclick = () => { sfx.play('click'); restoreNormal(); state = 'ready'; $('title').classList.remove('hidden'); sfx.bgm(TITLE_BGM); };
 
 // ---------- 입력 ----------
 $('shutter').addEventListener('pointerdown', e => { e.preventDefault(); shoot(); });
@@ -985,8 +988,8 @@ function goBack() {
   if (!$('viewer').classList.contains('hidden')) { $('viewer').classList.add('hidden'); return; }
   if (!$('pick').classList.contains('hidden')) showDress();
   else if (!$('end').classList.contains('hidden')) { $('end').classList.add('hidden'); showPick(); }
-  else if (mode === 'pro' && state !== 'dress') { restoreNormal(); state = 'ready'; $('title').classList.remove('hidden'); }
-  else if (!$('dress').classList.contains('hidden')) { $('dress').classList.add('hidden'); girl.yawT = 0; girl.setPose(POSES.stand.bones); state = 'ready'; if (mode === 'pro') restoreNormal(); $('title').classList.remove('hidden'); }
+  else if (mode === 'pro' && state !== 'dress') { restoreNormal(); state = 'ready'; $('title').classList.remove('hidden'); sfx.bgm(TITLE_BGM); }
+  else if (!$('dress').classList.contains('hidden')) { $('dress').classList.add('hidden'); girl.yawT = 0; girl.setPose(POSES.stand.bones); state = 'ready'; if (mode === 'pro') restoreNormal(); $('title').classList.remove('hidden'); sfx.bgm(TITLE_BGM); }
   else if (state === 'play') { for (const w of walkers) scene.remove(w.model); walkers = []; $('hud').classList.add('hidden'); state = 'ready'; showPick(); }
   layout(); syncBack();
 }
@@ -1069,6 +1072,8 @@ function loop() {
   sfx.preload(['shutter', 'click', 'select', 'clear']);
   $('loading').textContent = ''; $('startBtn').disabled = false; $('proBtn').disabled = false;
   state = 'ready';
+  sfx.bgm(TITLE_BGM);   // 자동재생 정책: 소리는 첫 터치 때 난다
+  addEventListener('pointerdown', () => sfx.unlock(), { once: true });
   loop();
 })();
 
