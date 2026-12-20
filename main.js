@@ -697,8 +697,9 @@ function end() {
   $('hud').classList.add('hidden');
   const best = shots.reduce((b, s, i) => (s.score > (shots[b]?.score ?? -1) ? i : b), -1);
   const total = shots.reduce((a, s) => a + s.score, 0);
-  $('endTitle').textContent = best >= 0 ? `베스트 컷 ${shots[best].score}점 · ${shots[best].react}` : '한 장도 안 찍었다…';
-  $('endSub').textContent = `${place.name} · 합계 ${total}점 · 최고 기록 ${saveBest(shots[best]?.score ?? 0)}점`;
+  // 줄은 뜻 단위로만 바뀌게: 제목은 '점수 / 한마디' 두 줄, 부제는 '장소 / 합계·최고' 두 줄
+  $('endTitle').innerHTML = best >= 0 ? `<span>베스트 컷 ${shots[best].score}점</span><span class="q">${shots[best].react}</span>` : '<span>한 장도 안 찍었다…</span>';
+  $('endSub').innerHTML = `<span class="pl">${place.name}</span><span class="st">합계 ${total}점 · 최고 기록 ${saveBest(shots[best]?.score ?? 0)}점</span>`;
   const gal = $('gallery'); gal.innerHTML = '';
   shots.forEach((s, i) => {
     const d = document.createElement('div'); if (i === best) d.className = 'best';
@@ -707,7 +708,7 @@ function end() {
     gal.appendChild(d);
   });
   $('galTip').hidden = !shots.length;
-  $('end').classList.remove('hidden'); guardTap($('end'));
+  $('end').classList.remove('hidden'); guardTap($('end')); guardTap($('endBar'));
   sfx.play('clear');
   lastResult = { best: shots[best], total, shots: [...shots] };
   $('card').src = ''; makeCard(lastResult).then(url => { $('card').src = url; });
@@ -747,7 +748,8 @@ async function makeCard({ best, total, shots: list }) {
   const img = best && await loadImg(best.img);
   if (img) g.drawImage(img, px, py, pw, ph); else { g.fillStyle = '#333'; g.fillRect(px, py, pw, ph); g.fillStyle = '#fff'; g.fillText('한 장도 못 찍었다…', W / 2, py + ph / 2); }
   g.fillStyle = '#2a2a3a'; g.font = '30px Galmuri11, sans-serif';
-  g.fillText(best ? `베스트 컷 ${best.score}점 · ${best.react}` : 'B컷만 남았다…', W / 2, py + ph + 52);
+  { const t = best ? `베스트 컷 ${best.score}점 · ${best.react}` : 'B컷만 남았다…', f = Math.min(30, 30 * (pw - 8) / g.measureText(t).width);   // 길면 글씨를 줄여 테두리 안에
+    g.font = `${Math.floor(f)}px Galmuri11, sans-serif`; g.fillText(t, W / 2, py + ph + 52); }
   // 나머지 컷
   const others = list.filter(x => x !== best).slice(0, 4), tw = 96, th = 128, gap = 14, ox = (W - (others.length * (tw + gap) - gap)) / 2;
   for (let i = 0; i < others.length; i++) {
@@ -760,6 +762,39 @@ async function makeCard({ best, total, shots: list }) {
   g.fillStyle = '#ffffff88'; g.font = '16px Galmuri11, sans-serif'; g.fillText(location.host + location.pathname, W / 2, H - 30);
   return c.toDataURL('image/png');
 }
+// 포토카드: 사진 한 장을 즉석사진처럼 (흰 테두리, 아래 넓은 여백에 한마디·점수·장소·날짜)
+async function makePhotoCard(shot) {
+  await document.fonts.ready;
+  const W = 720, B = 40, PW = W - B * 2, PH = PW * 4 / 3, H = B + PH + 190, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fffaf2'; g.fillRect(0, 0, W, H);
+  const img = await loadImg(shot.img);
+  if (img) g.drawImage(img, B, B, PW, PH);
+  g.strokeStyle = '#0000001a'; g.lineWidth = 2; g.strokeRect(B, B, PW, PH);
+  // 점수 도장 (오른쪽 위, 살짝 기울게)
+  g.save(); g.translate(W - B - 78, B + 74); g.rotate(-0.14);
+  g.fillStyle = '#ff5f98e6'; g.beginPath(); g.arc(0, 0, 54, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 3; g.setLineDash([5, 5]); g.beginPath(); g.arc(0, 0, 46, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '40px Galmuri14, Galmuri11, sans-serif'; g.fillText(shot.score, 0, 10);
+  g.font = '16px Galmuri11, sans-serif'; g.fillText('점', 0, 32); g.restore();
+  // 아래 여백: 한마디(크게) · 장소와 날짜 · 로고
+  const y0 = B + PH; g.textAlign = 'left';
+  g.fillStyle = '#2a2433'; g.font = '34px Galmuri11, sans-serif'; g.fillText(`“${shot.react}”`, B, y0 + 66);
+  const d = new Date(), date = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+  g.fillStyle = '#8a8296'; g.font = '20px Galmuri11, sans-serif'; g.fillText(`${place.name} · ${date}`, B, y0 + 108);
+  g.textAlign = 'right'; g.fillStyle = '#ff6fa8'; g.font = '30px Galmuri14, Galmuri11, sans-serif'; g.fillText('삐끗하면 B컷', W - B, y0 + 156);
+  g.fillStyle = '#b8b0c4'; g.font = '14px Galmuri11, sans-serif'; g.textAlign = 'left'; g.fillText(location.host + location.pathname, B, y0 + 156);
+  return c.toDataURL('image/png');
+}
+function download(url, name) { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); }
+async function savePhotoCard(shot) {
+  if (!shot) { toast('저장할 사진이 없어요'); return; }
+  sfx.play('click'); download(await makePhotoCard(shot), `B컷_포토카드_${place.id}_${shot.score}점.png`); toast('포토카드를 저장했어요!');
+}
+$('savePhoto').onclick = () => savePhotoCard(lastResult?.best);
+$('vPhoto').onclick = () => savePhotoCard(shots[vIdx]);
+// 결과창(#end)이 열리고 닫힐 때 아래 고정 버튼도 같이
+new MutationObserver(() => $('endBar').classList.toggle('hidden', $('end').classList.contains('hidden'))).observe($('end'), { attributes: true, attributeFilter: ['class'] });
 function shareUrl() {
   const u = new URL(location.href); u.search = '';
   if (lastResult?.best) { u.searchParams.set('s', lastResult.best.score); u.searchParams.set('p', place.id); }
@@ -767,8 +802,8 @@ function shareUrl() {
 }
 $('saveCard').onclick = () => {
   if (!$('card').src) return;
-  const a = document.createElement('a'); a.href = $('card').src; a.download = `B컷_${place.id}_${lastResult?.best?.score ?? 0}점.png`; a.click();
-  sfx.play('click');
+  download($('card').src, `B컷_결과_${place.id}_${lastResult?.best?.score ?? 0}점.png`);
+  sfx.play('click'); toast('결과 전체를 저장했어요!');
 };
 $('shareLink').onclick = async () => {
   sfx.play('click');
@@ -1114,7 +1149,7 @@ function loop() {
   }
   makeThumbs();
   setPlace(placeIdx);   // 공유 링크로 들어오면 친구가 찍은 장소부터
-  if (params.has("debug")) window.__dbg = { scene, camera, built, THREE, girl, spr: () => spr, look, renderer, PRO, pro: () => ({ sc, ps }), comp: () => ({ F: F(), G: gRect(), c: composition() }), proHud: () => proHud() };
+  if (params.has("debug")) window.__dbg = { photoCard: s => makePhotoCard(s), shots: () => shots, scene, camera, built, THREE, girl, spr: () => spr, look, renderer, PRO, pro: () => ({ sc, ps }), comp: () => ({ F: F(), G: gRect(), c: composition() }), proHud: () => proHud() };
   walkerTemplates = await Promise.all(WALKER_IDS.map(load));
   for (const t of walkerTemplates) muteColors(t.scene);
   sfx.preload(['shutter', 'click', 'select', 'clear']);

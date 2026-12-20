@@ -86,8 +86,22 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
 .place.sel{border-color:#ffe07a;box-shadow:0 0 14px #ffe07a88}
 .place img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;background:#222}
 .place .nm{font-size:13px} .place .lv{font-size:11px;color:#ffd34a}
-#endBtns{position:sticky;bottom:0;display:flex;gap:8px;padding:10px 0 calc(10px + env(safe-area-inset-bottom));width:100%;justify-content:center;background:linear-gradient(#0b0e1e00,#0b0e1e 40%)}
-#endBtns .big{font-size:15px;padding:10px 12px;white-space:nowrap}
+#endBar{position:fixed;left:0;right:0;bottom:0;z-index:60;padding:22px 12px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(#0b0e1e00,#0b0e1ef2 26%);font-family:'Galmuri11',sans-serif;display:flex;flex-direction:column;align-items:center;gap:8px}
+#endBar.hidden{display:none}
+#shareBtns,#endBtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;max-width:420px}
+#shareBtns i{font-style:normal;margin-right:3px}
+@media (max-width:400px){#shareBtns i{display:none}}
+#shareBtns button{font-size:clamp(11px,3.3vw,13px);padding:8px 2px;border-radius:10px;background:#1b2246;border:2px solid #ffe07a;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#endBtns .big{font-size:clamp(13px,4vw,16px);padding:11px 4px;white-space:nowrap}
+#end{padding-bottom:150px!important}   /* 고정 버튼 아래로 내용이 가리지 않게 */
+#endTitle{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:clamp(20px,6.2vw,26px)!important;line-height:1.25;max-width:min(92vw,520px)}
+#endTitle span{word-break:keep-all;text-wrap:balance}
+#endTitle .q{font-size:.72em;color:#fff;text-shadow:2px 2px 0 #6a2a52}
+#endSub{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:clamp(12px,3.4vw,14px);max-width:min(92vw,520px)}
+#endSub .pl{font-weight:700}
+#endSub .st{white-space:nowrap;opacity:.85}
+body:has(#viewer:not(.hidden)) #endBar,body:has(#zoom:not([hidden])) #endBar{display:none}
+#vPhoto{font-size:14px;padding:8px 16px;border-radius:10px;background:#1b2246;border:2px solid #ffe07a;color:#fff}
 #gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;max-width:720px;width:100%}
 #gallery div{background:#141a38;padding:5px;border-radius:8px;font-size:11px;text-align:left;line-height:1.4}
 #gallery img{width:100%;max-height:30vh;object-fit:cover;border-radius:4px;display:block;margin-bottom:3px}
@@ -136,8 +150,6 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
 }
 #card{width:min(78vw,320px);border-radius:10px;box-shadow:0 4px 18px #0008;background:#1b2250;aspect-ratio:720/1180}
 #card:not([src]),#card[src=""]{visibility:hidden}
-#shareBtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-#shareBtns button{font-size:14px;padding:9px 14px;border-radius:10px;background:#1b2246;border:2px solid #ffe07a;color:#fff}
 #linkBox{width:min(90vw,360px);font-size:12px;padding:6px;border-radius:6px;border:1px solid #3a4580;background:#0d1226;color:#fff}
 #friend{font-size:13px;color:#ffe07a;background:#3a325088;padding:6px 12px;border-radius:8px}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 16px;border-radius:20px;font-size:13px;z-index:200;opacity:0;transition:opacity .2s;pointer-events:none}
@@ -187,9 +199,9 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
 @media (prefers-reduced-motion:reduce){#logoArt img,#lgFlash{animation:none!important;opacity:1}#lgFlash{opacity:0}}
 #title .hook{font-size:17px;color:#fff;margin:0;text-shadow:2px 2px 0 #3a2a52;opacity:0;animation:lgFade .5s 2.1s both}
 /* 결과: 찍은 사진 줄 + 크게 보기 */
-#galTip{font-size:11px;opacity:.65;margin-top:-8px}
+#galTip{font-size:11px;opacity:.65;margin-top:-8px;word-break:keep-all;text-wrap:balance;max-width:min(92vw,520px)}
 #gallery{display:flex!important;gap:6px;justify-content:center;flex-wrap:wrap}
-#gallery div{width:58px;padding:3px!important;text-align:center!important;cursor:pointer}
+#gallery div{box-sizing:border-box;width:min(58px,calc((100vw - 104px) / 5));padding:3px!important;text-align:center!important;cursor:pointer}
 #gallery img{max-height:none!important;aspect-ratio:3/4;margin-bottom:2px!important}
 #viewer{z-index:70;background:#0b0e1ef5;gap:10px}
 #vImg{width:min(94vw,520px);max-height:70vh;object-fit:contain;border-radius:8px;box-shadow:0 4px 14px #0008}
@@ -286,17 +298,20 @@ body.playing .back,body.playing #mute{opacity:.45;transform:scale(.88);transform
   <button class="big" id="goBtn">선택하기</button>
 </div>
 <div id="end" class="overlay hidden" style="overflow:auto;justify-content:flex-start;padding-top:50px">
-  <div class="logo" style="font-size:24px" id="endTitle"></div>
-  <div id="endSub" style="font-size:13px"></div>
+  <div class="logo" id="endTitle"></div>
+  <div id="endSub"></div>
   <div id="gallery"></div>
   <div id="galTip">사진을 누르면 크게 보고, 왜 이 점수인지 볼 수 있어요</div>
   <img id="card" alt="결과 카드">
-  <div id="shareBtns"><button id="saveCard">결과 이미지 저장</button><button id="shareLink">링크 공유</button></div>
   <input id="linkBox" readonly hidden>
+</div>
+<!-- 결과창 아래 버튼: 화면에 고정 (위: 저장·공유 / 아래: 다음 행동) -->
+<div id="endBar" class="hidden">
+  <div id="shareBtns"><button id="savePhoto"><i>📷</i>포토카드 저장</button><button id="saveCard"><i>🖼️</i>결과창 저장</button><button id="shareLink"><i>🔗</i>링크 공유</button></div>
   <div id="endBtns"><button class="big" id="retry">다시 찍기</button><button class="big" id="change" style="background:linear-gradient(#7d8cff,#4b5ad9)">장소 변경</button><button class="big" id="dressBtn" style="background:linear-gradient(#9be07a,#4fae3a)">옷 바꾸기</button></div>
 </div>
 <div id="zoom" hidden><img id="zImg" alt="크게 보기"><p>아무 데나 누르면 닫혀요</p></div>
-<div id="viewer" class="overlay hidden"><img id="vImg" alt="찍은 사진"><div id="vScore"></div><div id="vTags"></div><div id="vNav"><button id="vPrev">◀</button><button id="vClose">닫기</button><button id="vNext">▶</button></div></div>
+<div id="viewer" class="overlay hidden"><img id="vImg" alt="찍은 사진"><div id="vScore"></div><div id="vTags"></div><button id="vPhoto">📷 이 사진 포토카드로 저장</button><div id="vNav"><button id="vPrev">◀</button><button id="vClose">닫기</button><button id="vNext">▶</button></div></div>
 <div id="dress" class="hidden">
   <div id="dTop"><div class="logo" id="dTitle">여친 꾸미기</div><small id="dHelp">화면을 끌어서 돌려 보기</small></div>
   <button id="dZoom">부위 확대 켬</button>
