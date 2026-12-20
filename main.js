@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { POSES, CROUCH, MISSION_POOL, TIER_SCORE } from './poses.js';
 import { PLACES, buildPlace } from './stages.js';
-import { sfx, mountSoundPanel } from '../shared/audio.js';
+import { sfx, mountSoundPanel } from './shared/audio.js';
 import { TABS, EXTRAS, SKINS, SHAPES, FOCUS, Wardrobe, catalog, thumbUrl, defaultOutfit, randomOutfit } from './outfit.js';
 import * as PRO from './pro.js';
 import { Look } from './look.js';
